@@ -201,6 +201,25 @@
   .rpBtns{ display:flex; gap:8px; margin-top:6px; }
   .rpBtns button{ flex:1; padding:8px; font-size:13px; font-weight:600; }
   #rpGo{ background:#5b3cc4; border-color:#7c4dff; }
+  #rpProfile{ display:none; width:100%; height:70px; margin-top:6px; }
+  #trackSheet{
+    display:none; background:#151a15; border:1px solid #3ddc3d; border-radius:12px;
+    padding:10px 12px; color:#eee; font-size:13px; box-shadow:0 2px 12px rgba(0,0,0,.45);
+  }
+  #trackSheet .tsHead{ display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+  #tsName{ flex:1; font-weight:700; font-size:15px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #tsClose{ cursor:pointer; padding:0 4px; color:#9fb39f; }
+  #tsDiff{ font-size:11px; font-weight:700; padding:2px 8px; border-radius:10px; color:#111; white-space:nowrap; }
+  .tsStats{ display:grid; grid-template-columns:repeat(3, 1fr); gap:6px 8px; margin-bottom:6px; }
+  .tsStat b{ display:block; font-size:15px; color:#fff; }
+  .tsStat span{ font-size:10px; color:#8fa48f; text-transform:uppercase; letter-spacing:.3px; }
+  #tsProfile{ width:100%; height:90px; touch-action:none; cursor:crosshair; display:block; }
+  #tsCursor{ font-size:11px; color:#9fd99f; min-height:15px; margin:2px 0 4px; }
+  .tsBtns{ display:flex; gap:6px; }
+  .tsBtns button{ flex:1; background:#223322; color:#fff; border:1px solid #3a5a3a; border-radius:8px; font:inherit; font-size:12px; font-weight:600; padding:8px 4px; cursor:pointer; }
+  #tsRide{ background:#2e7d32; border-color:#3ddc3d; }
+  .tsPin{ font-size:22px; line-height:1; filter:drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+  #rpElev{ font-size:11px; color:#b9a8dc; margin-top:2px; }
   .viaIcon{ width:24px; height:24px; border-radius:50%; background:#7c4dff; color:#fff; font:700 13px/24px sans-serif;
             text-align:center; border:2px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.5); }
   #navBar.turnMode #navModeBtn{ display:inline; }
@@ -243,12 +262,14 @@
   <h4>СЛОЕВЕ</h4>
   <label class="layerOpt" data-overlay="roads"><input type="checkbox" checked> Пътна мрежа (етикети)</label>
   <label class="layerOpt" data-overlay="trails"><input type="checkbox"> Черни пътища / трасета (OSM)</label>
+  <label class="layerOpt" data-overlay="relief"><input type="checkbox" checked> ⛰️ Сенчест релеф (офроуд карта)</label>
   <hr class="sep">
   <h4>ОФЛАЙН</h4>
   <button id="mapDownloadBtn" class="layerOpt" style="width:100%; border:1px solid #3a4a3a; cursor:pointer; background:none; font:inherit; text-align:left; margin-bottom:4px;">
     ⬇️ Свали офроуд картата на България
   </button>
   <div id="mapStatus" style="font-size:11px; color:#8a988a; padding:2px 6px 6px;">Проверка...</div>
+  <button id="reliefDownloadBtn" class="layerOpt" style="display:none; width:100%; border:1px solid #3a4a3a; cursor:pointer; background:none; font:inherit; text-align:left; margin-bottom:6px;">⛰️ Свали и сенчест релеф</button>
   <button id="mapDeleteBtn" class="miniBtn" style="display:none; margin-bottom:8px;">🗑️ Изтрий офлайн картата</button>
   <button id="downloadAreaBtn" class="layerOpt" style="width:100%; border:1px solid #3a4a3a; cursor:pointer; background:none; font:inherit; text-align:left;">
     ⬇️ Свали този район офлайн
@@ -312,9 +333,22 @@
 </div>
 
 <div id="bottombar">
+  <div id="trackSheet">
+    <div class="tsHead"><span id="tsName"></span><span id="tsDiff"></span><span id="tsClose">✕</span></div>
+    <div class="tsStats" id="tsStats"></div>
+    <canvas id="tsProfile" height="90"></canvas>
+    <div id="tsCursor">Плъзни пръст по профила, за да видиш мястото на картата</div>
+    <div class="tsBtns">
+      <button id="tsRide">🧭 Карай по трасето</button>
+      <button id="tsToStart">➡️ До началото</button>
+      <button id="tsGpx">⬇ GPX</button>
+    </div>
+  </div>
   <div id="routePlanner">
     <div class="rpHead"><span>🧭 Маршрут</span><span id="rpClose">✕</span></div>
     <div id="rpList"></div>
+    <canvas id="rpProfile" height="70"></canvas>
+    <div id="rpElev"></div>
     <div class="rpBtns"><button id="rpAdd">＋ Добави точка</button><button id="rpGo">▶ Тръгвай</button></div>
   </div>
   <div id="navBar">
@@ -506,6 +540,7 @@ function startOffroadApp(preload){
     var roadsWanted = document.querySelector('[data-overlay="roads"] input').checked;
     if(map.hasLayer(roadsOverlay)) map.removeLayer(roadsOverlay);
     if(roadsWanted && name !== 'vector') roadsOverlay.addTo(map);
+    updateRelief();
     if(map.hasLayer(trailsLayerGroup)){ map.removeLayer(trailsLayerGroup); trailsLayerGroup.addTo(map); }
     currentBase = name;
   }
@@ -516,16 +551,19 @@ function startOffroadApp(preload){
   // next to index.html. They can be downloaded once into the phone's storage for offline use.
   var DATA_FILES = {
     map:     { name: 'bulgaria.pmtiles',     metaKey: 'mapMeta',     blobKey: 'mapBlob',     label: 'картата' },
-    routing: { name: 'bulgaria-routing.bin', metaKey: 'routingMeta', blobKey: 'routingBlob', label: 'навигацията' }
+    routing: { name: 'bulgaria-routing.bin', metaKey: 'routingMeta', blobKey: 'routingBlob', label: 'навигацията' },
+    dem:     { name: 'bulgaria-dem.bin.gz',  metaKey: 'demMeta',     blobKey: 'demBlob',     label: 'височините' },
+    hillshade: { name: 'bulgaria-hillshade.pmtiles', metaKey: 'hillMeta', blobKey: 'hillBlob', label: 'сенчестия релеф', optional: true }
   };
+  var REQUIRED_DATA = ['map', 'routing', 'dem'];
   var MAP_FILE = DATA_FILES.map.name;
   var mapSource = null;          // pmtiles.PMTiles instance in use
   var mapIsLocal = false;        // true when reading from the downloaded copy
   var vectorLayer = null;
   var dataDownloading = false;
-  var localMeta = { map: null, routing: null };   // {etag, size, savedAt, store}
-  var localFiles = { map: null, routing: null };  // File/Blob of the downloaded copies
-  var remoteInfo = { map: null, routing: null };  // {size, etag} | {missing:true} | null
+  var localMeta = { map: null, routing: null, dem: null, hillshade: null };   // {etag, size, savedAt, store}
+  var localFiles = { map: null, routing: null, dem: null, hillshade: null };  // File/Blob of the downloaded copies
+  var remoteInfo = { map: null, routing: null, dem: null, hillshade: null };  // {size, etag} | {missing:true} | null
 
   // pmtiles "Source" that reads byte ranges from a File/Blob in local storage
   function BlobSource(blob, key){ this.blob = blob; this.key = key; }
@@ -625,16 +663,20 @@ function startOffroadApp(preload){
     }).catch(function(){ return null; });
   }
   function checkAllRemote(){
-    return Promise.all([checkRemote('map'), checkRemote('routing')]).then(function(r){
-      remoteInfo.map = r[0]; remoteInfo.routing = r[1];
+    var kinds = Object.keys(DATA_FILES);
+    return Promise.all(kinds.map(checkRemote)).then(function(r){
+      kinds.forEach(function(k, i){ remoteInfo[k] = r[i]; });
+      updateRelief();
     });
   }
-  // Which files need downloading: missing locally, or a newer version on the server
-  function filesToFetch(){
-    return ['map', 'routing'].filter(function(kind){
+  // Which files need downloading: missing locally, or a newer version on the server.
+  // Optional files (relief) only when asked for, or to update a copy that's already there.
+  function filesToFetch(withOptional){
+    return Object.keys(DATA_FILES).filter(function(kind){
       var rem = remoteInfo[kind], loc = localMeta[kind];
       if(rem && rem.missing) return false;
-      if(!loc) return true;
+      if(DATA_FILES[kind].optional && !loc && !withOptional) return false;
+      if(!loc) return !(DATA_FILES[kind].optional) || withOptional;
       return !!(rem && rem.etag && loc.etag && rem.etag !== loc.etag);
     });
   }
@@ -701,6 +743,10 @@ function startOffroadApp(preload){
     { dataLayer: 'protected', symbolizer: new P.PolygonSymbolizer({
         fill: '#2e7d32', opacity: 0.07, stroke: '#2e7d32', width: 1 }) },
     { dataLayer: 'water', symbolizer: new P.PolygonSymbolizer({ fill: '#9cc6e4' }) },
+    { dataLayer: 'contours', symbolizer: new P.LineSymbolizer({
+        color: '#a0784a',
+        opacity: function(z, f){ return prop(f, 'idx') === 'yes' ? 0.6 : 0.38; },
+        width: function(z, f){ return prop(f, 'idx') === 'yes' ? interp([[11, 0.6], [14, 1.1], [18, 1.6]])(z) : interp([[13, 0.4], [16, 0.7], [18, 1]])(z); } }) },
     { dataLayer: 'waterway', symbolizer: new P.LineSymbolizer({
         color: '#6fa8d6',
         width: function(z, f){ return prop(f, 'kind') === 'river' ? interp([[9, 0.8], [13, 2], [18, 6]])(z) : interp([[12, 0.4], [15, 1], [18, 2.5]])(z); },
@@ -751,7 +797,9 @@ function startOffroadApp(preload){
       ]) },
     { dataLayer: 'roads', minzoom: 14, symbolizer: new P.LineLabelSymbolizer(textOpts({ font: '400 12px sans-serif', fill: '#444' })) },
     { dataLayer: 'tracks', minzoom: 15, symbolizer: new P.LineLabelSymbolizer(textOpts({ font: 'italic 400 11px sans-serif', fill: '#2f6f2f' })) },
-    { dataLayer: 'waterway', minzoom: 14, symbolizer: new P.LineLabelSymbolizer(textOpts({ font: 'italic 400 11px sans-serif', fill: '#2f6fa0' })) }
+    { dataLayer: 'waterway', minzoom: 14, symbolizer: new P.LineLabelSymbolizer(textOpts({ font: 'italic 400 11px sans-serif', fill: '#2f6fa0' })) },
+    { dataLayer: 'contours', minzoom: 13, filter: function(z, f){ return prop(f, 'idx') === 'yes'; },
+      symbolizer: new P.LineLabelSymbolizer(textOpts({ labelProps: ['ele'], font: '400 10px sans-serif', fill: '#8a6236', width: 1.5 })) }
   ];
 
   function getVectorLayer(){
@@ -770,6 +818,138 @@ function startOffroadApp(preload){
     return vectorLayer;
   }
 
+  // --- Shaded relief (raster PMTiles) multiplied over the vector map ---
+  var reliefPane = map.createPane('reliefPane');
+  reliefPane.style.zIndex = 250;
+  reliefPane.style.mixBlendMode = 'multiply';
+  reliefPane.style.pointerEvents = 'none';
+  var reliefSrc = null, reliefIsLocal = false, reliefLayer = null;
+  function setReliefSource(src, isLocal){
+    reliefSrc = new pmtiles.PMTiles(src);
+    reliefIsLocal = isLocal;
+    if(reliefLayer){ if(map.hasLayer(reliefLayer)) map.removeLayer(reliefLayer); reliefLayer = null; }
+    updateRelief();
+  }
+  function reliefWanted(){
+    var cb = document.querySelector('[data-overlay="relief"] input');
+    return !!(cb && cb.checked);
+  }
+  function updateRelief(){
+    if(!reliefSrc) return;
+    var available = reliefIsLocal || (navigator.onLine && remoteInfo.hillshade && !remoteInfo.hillshade.missing);
+    var show = available && reliefWanted() && currentBase === 'vector';
+    if(show && !reliefLayer){
+      reliefLayer = pmtiles.leafletRasterLayer(reliefSrc, {
+        pane: 'reliefPane', minZoom: 6, maxNativeZoom: 12, maxZoom: 19, opacity: 0.75,
+        attribution: 'Релеф: Copernicus DEM &copy; DLR, Airbus, ESA'
+      });
+    }
+    if(show && !map.hasLayer(reliefLayer)) reliefLayer.addTo(map);
+    if(!show && reliefLayer && map.hasLayer(reliefLayer)) map.removeLayer(reliefLayer);
+  }
+
+  // --- Elevation model (bulgaria-dem.bin.gz): altitude, route profiles, climb stats ---
+  function Dem(buf){
+    var dv = new DataView(buf);
+    if(String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'ORDM') throw new Error('Not an elevation file');
+    this.cols = dv.getUint32(8, true); this.rows = dv.getUint32(12, true);
+    this.west = dv.getFloat64(16, true); this.north = dv.getFloat64(24, true); this.step = dv.getFloat64(32, true);
+    var raw = new Int16Array(buf, 40, this.cols * this.rows), data = new Int16Array(raw.length);
+    for(var r = 0; r < this.rows; r++){         // undo the per-row delta encoding
+      var base = r * this.cols, v = 0;
+      for(var c = 0; c < this.cols; c++){ v = (v + raw[base + c]) << 16 >> 16; data[base + c] = v; }
+    }
+    this.data = data;
+  }
+  // Bilinear interpolation; null outside the grid
+  Dem.prototype.at = function(lat, lon){
+    var fx = (lon - this.west) / this.step - 0.5, fy = (this.north - lat) / this.step - 0.5;
+    if(fx < 0 || fy < 0 || fx >= this.cols - 1 || fy >= this.rows - 1) return null;
+    var x = Math.floor(fx), y = Math.floor(fy), tx = fx - x, ty = fy - y, d = this.data, i = y * this.cols + x;
+    return d[i] * (1 - tx) * (1 - ty) + d[i + 1] * tx * (1 - ty) + d[i + this.cols] * (1 - tx) * ty + d[i + this.cols + 1] * tx * ty;
+  };
+
+  var dem = null, demLoading = null;
+  function gunzipIfNeeded(buf){
+    var b = new Uint8Array(buf, 0, 2);
+    if(b[0] !== 0x1f || b[1] !== 0x8b) return Promise.resolve(buf);   // already plain (server decompressed it)
+    if(!window.DecompressionStream) return Promise.reject(new Error('DecompressionStream not supported'));
+    return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  }
+  // Resolves with the elevation model, or null when it isn't available
+  function ensureDem(){
+    if(dem) return Promise.resolve(dem);
+    if(demLoading) return demLoading;
+    demLoading = (localFiles.dem ? Promise.resolve(localFiles.dem) : loadStoredFile('dem'))
+      .then(function(file){
+        if(file) return file;
+        // small file (a few MB) — fetch and keep it as soon as we're online
+        if(!navigator.onLine) return null;
+        return checkRemote('dem').then(function(rem){
+          remoteInfo.dem = rem;
+          if(!rem || rem.missing) return null;
+          return downloadFile('dem', function(){}).then(function(f){ refreshMapUi(); return f; });
+        });
+      })
+      .then(function(file){ return file ? file.arrayBuffer().then(gunzipIfNeeded) : null; })
+      .then(function(buf){ if(buf) dem = new Dem(buf); return dem; })
+      .catch(function(err){ console.warn('Elevation model unavailable:', err); return null; })
+      .then(function(d){ demLoading = null; if(d) onDemReady(); return d; });
+    return demLoading;
+  }
+  function onDemReady(){
+    if(navRoute && !navRoute.elev) addProfiles();
+    if(lastLatLng) showAltitude(lastLatLng, null);
+  }
+
+  // Elevation profile along a polyline: samples every 25 m, climb/descent, steepest 100 m
+  function profileOf(points, cum){
+    if(!dem || !points || points.length < 2) return null;
+    var STEP = 25, total = cum[cum.length - 1], samples = [], j = 0;
+    for(var d = 0; d <= total + 0.1; d += STEP){
+      var dd = Math.min(d, total);
+      while(j < cum.length - 2 && cum[j + 1] < dd) j++;
+      var seg = cum[j + 1] - cum[j], t = seg > 0 ? (dd - cum[j]) / seg : 0;
+      var lat = points[j][0] + (points[j + 1][0] - points[j][0]) * t, lon = points[j][1] + (points[j + 1][1] - points[j][1]) * t;
+      var e = dem.at(lat, lon);
+      samples.push({ d: dd, e: e == null ? (samples.length ? samples[samples.length - 1].e : 0) : e });
+      if(dd >= total) break;
+    }
+    var up = 0, down = 0, min = Infinity, max = -Infinity, maxGrade = 0, ref = samples[0].e, upTo = [];
+    samples.forEach(function(sm, i){
+      min = Math.min(min, sm.e); max = Math.max(max, sm.e);
+      var diff = sm.e - ref;                                   // 3 m hysteresis against grid noise
+      if(diff > 3){ up += diff; ref = sm.e; } else if(diff < -3){ down -= diff; ref = sm.e; }
+      upTo.push(up);                                           // climb done by this sample
+      if(i >= 4){ var g = Math.abs(sm.e - samples[i - 4].e) / (sm.d - samples[i - 4].d) * 100; if(g > maxGrade) maxGrade = g; }
+    });
+    return { samples: samples, up: Math.round(up), down: Math.round(down), min: Math.round(min), max: Math.round(max),
+             maxGrade: Math.round(maxGrade), upTo: upTo };
+  }
+  // Climb still ahead of the rider (same counting as the total, so the numbers agree)
+  function climbAhead(prof, along){
+    if(!prof) return null;
+    var i = Math.min(prof.samples.length - 1, Math.max(0, Math.round(along / 25)));
+    return Math.max(0, Math.round(prof.up - prof.upTo[i]));
+  }
+  // Recorded / imported track: climb and descent from the elevation model (GPS altitude is noisy)
+  function trackElevation(points, meta){
+    if(dem && points && points.length > 1){
+      var cum = [0];
+      for(var i = 1; i < points.length; i++) cum.push(cum[i - 1] + haversine(points[i - 1], points[i]));
+      var pr = profileOf(points, cum);
+      if(pr) return { gain: pr.up, loss: pr.down };
+    }
+    return computeElevation(meta);
+  }
+  var altSource = document.getElementById('altValue');
+  function showAltitude(latlng, gpsAlt){
+    var e = dem ? dem.at(latlng[0], latlng[1]) : null;
+    var v = e != null ? Math.round(e) : (gpsAlt != null ? Math.round(gpsAlt) : null);
+    altSource.textContent = v != null ? v : '--';
+    altSource.title = e != null ? 'Надморска височина от цифровия модел на терена' : 'Височина от GPS';
+  }
+
   // --- UI: download / update / delete ---
   var mapDownloadBtn = document.getElementById('mapDownloadBtn');
   var mapDeleteBtn = document.getElementById('mapDeleteBtn');
@@ -778,9 +958,23 @@ function startOffroadApp(preload){
   function fmtMb(bytes){ return (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0) + ' MB'; }
   function fmtDate(ts){ return new Date(ts).toLocaleDateString('bg-BG', { day: '2-digit', month: '2-digit', year: 'numeric' }); }
 
+  var reliefDownloadBtn = document.getElementById('reliefDownloadBtn');
   function refreshMapUi(){
     if(dataDownloading) return;
-    var hasLocal = !!(localMeta.map || localMeta.routing);
+    // Optional relief button
+    var hr = remoteInfo.hillshade;
+    if(localMeta.hillshade){
+      reliefDownloadBtn.style.display = 'block';
+      reliefDownloadBtn.textContent = '✅ Сенчестият релеф е в телефона';
+      reliefDownloadBtn.disabled = true;
+    } else if(hr && !hr.missing){
+      reliefDownloadBtn.style.display = 'block';
+      reliefDownloadBtn.textContent = '⛰️ Свали и сенчест релеф' + (hr.size ? ' (' + fmtMb(hr.size) + ')' : '');
+      reliefDownloadBtn.disabled = !navigator.onLine;
+    } else {
+      reliefDownloadBtn.style.display = 'none';
+    }
+    var hasLocal = !!(localMeta.map || localMeta.routing || localMeta.dem);
     mapDeleteBtn.style.display = hasLocal ? 'block' : 'none';
     var todo = filesToFetch();
     var sizeTodo = todo.reduce(function(s, k){ return s + ((remoteInfo[k] && remoteInfo[k].size) || 0); }, 0);
@@ -806,6 +1000,8 @@ function startOffroadApp(preload){
     var parts = [];
     if(localMeta.map) parts.push('Карта ' + fmtMb(localMeta.map.size) + ', ' + fmtDate(localMeta.map.savedAt));
     if(localMeta.routing) parts.push('навигация ' + fmtMb(localMeta.routing.size));
+    if(localMeta.dem) parts.push('височини ' + fmtMb(localMeta.dem.size));
+    if(localMeta.hillshade) parts.push('релеф ' + fmtMb(localMeta.hillshade.size));
     if(!parts.length) parts.push(navigator.onLine ? 'Без сваляне картата работи само с интернет.' : 'Няма връзка — данните не са свалени.');
     mapStatus.textContent = parts.join(' · ');
   }
@@ -831,6 +1027,8 @@ function startOffroadApp(preload){
           doneBytes += file.size;
           if(kind === 'map') setMapSource(new BlobSource(file, 'local-' + localMeta.map.savedAt), true);
           if(kind === 'routing') router = null;    // rebuilt from the new file on next use
+          if(kind === 'dem'){ dem = null; ensureDem(); }
+          if(kind === 'hillshade') setReliefSource(new BlobSource(file, 'relief-' + localMeta.hillshade.savedAt), true);
         });
       });
     });
@@ -848,11 +1046,13 @@ function startOffroadApp(preload){
   }
 
   mapDownloadBtn.addEventListener('click', function(){ downloadData(); });
+  reliefDownloadBtn.addEventListener('click', function(){ downloadData(['hillshade']); });
   mapDeleteBtn.addEventListener('click', function(){
     if(!confirm('Да изтрия ли офлайн картата и навигацията от телефона? Ще трябва да ги свалиш отново, за да работят без интернет.')) return;
-    Promise.all([deleteStoredFile('map'), deleteStoredFile('routing')]).then(function(){
-      router = null;
+    Promise.all(Object.keys(DATA_FILES).map(deleteStoredFile)).then(function(){
+      router = null; dem = null;
       setMapSource(MAP_FILE, false);
+      setReliefSource(DATA_FILES.hillshade.name, false);
       toast('Офлайн данните са изтрити.', 2500);
       checkAllRemote().then(refreshMapUi);
     });
@@ -888,8 +1088,11 @@ function startOffroadApp(preload){
 
   // Start with the online map, switch to the local copy as soon as it's found
   setMapSource(MAP_FILE, false);
-  Promise.all([loadStoredFile('map'), loadStoredFile('routing')]).then(function(files){
+  setReliefSource(DATA_FILES.hillshade.name, false);
+  Promise.all(Object.keys(DATA_FILES).map(loadStoredFile)).then(function(files){
     if(files[0]) setMapSource(new BlobSource(files[0], 'local-' + localMeta.map.savedAt), true);
+    if(localFiles.hillshade) setReliefSource(new BlobSource(localFiles.hillshade, 'relief-' + localMeta.hillshade.savedAt), true);
+    ensureDem();          // a few MB: loaded from the phone, or fetched once when online
     refreshMapUi();
     return checkAllRemote();
   }).then(refreshMapUi);
@@ -925,6 +1128,9 @@ function startOffroadApp(preload){
     setTimeout(function(){
       if(cb.checked){ if(currentBase !== 'vector') roadsOverlay.addTo(map); } else { map.removeLayer(roadsOverlay); }
     },0);
+  });
+  document.querySelector('[data-overlay="relief"]').addEventListener('click', function(){
+    setTimeout(updateRelief, 0);
   });
   document.querySelector('[data-overlay="trails"]').addEventListener('click', function(){
     var cb = this.querySelector('input');
@@ -1063,8 +1269,7 @@ function startOffroadApp(preload){
     var speedKmh = (pos.coords.speed != null && !isNaN(pos.coords.speed)) ? Math.round(pos.coords.speed * 3.6) : null;
     speedEl.textContent = speedKmh != null ? speedKmh : '--';
     lastSpeedKmh = speedKmh;
-    var alt = pos.coords.altitude != null ? Math.round(pos.coords.altitude) : null;
-    altEl.textContent = alt != null ? alt : '--';
+    showAltitude(latlng, pos.coords.altitude);
 
     // Fall back to GPS movement heading if the phone's compass isn't available/granted.
     if(headingSource !== 'compass' && pos.coords.heading != null && !isNaN(pos.coords.heading)){
@@ -1511,10 +1716,7 @@ function startOffroadApp(preload){
       meta.textContent = trackMetaLine(track);
       info.appendChild(name);
       info.appendChild(meta);
-      info.addEventListener('click', function(){
-        var layer = savedTrackLayers[track.id];
-        if(layer){ map.fitBounds(layer.getBounds(), {padding:[40,40]}); }
-      });
+      info.addEventListener('click', function(){ openTrackSheet(track); });
 
       var routeIcon = document.createElement('span');
       routeIcon.className = 'trackIcon';
@@ -1561,7 +1763,7 @@ function startOffroadApp(preload){
 
   function addTrackToMap(track){
     var line = L.polyline(track.points, {color:'#ff33cc', weight:4, opacity:0.85});
-    line.bindPopup('<b>' + track.name + '</b><br>' + trackMetaLine(track));
+    line.on('click', function(){ openTrackSheet(track); });
     savedTrackLayers[track.id] = line;
     savedTracksGroup.addLayer(line);
   }
@@ -1607,7 +1809,7 @@ function startOffroadApp(preload){
     }
     var dist = trackDistance(recordPoints);
     var duration = Date.now() - recordStartTime;
-    var elev = computeElevation(recordMeta);
+    var elev = trackElevation(recordPoints, recordMeta);
     var speedStats = computeSpeedStats(recordMeta, dist, duration);
     var track = {
       id: 't' + Date.now(),
@@ -1976,7 +2178,7 @@ function startOffroadApp(preload){
     var dist = trackDistance(points);
     var hasTime = meta.length && meta[0].ts && meta[meta.length - 1].ts;
     var duration = hasTime ? (meta[meta.length - 1].ts - meta[0].ts) : null;
-    var elev = computeElevation(meta);
+    var elev = trackElevation(points, meta);
     var speedStats = duration ? computeSpeedStats(meta, dist, duration) : {avg:null, max:null};
 
     var track = {
@@ -2016,6 +2218,7 @@ function startOffroadApp(preload){
         renderWaypointList();
         setPlannedRoute(result.track);
         toast('Импортирано: ' + (result.track.distance / 1000).toFixed(1) + ' км маршрут' + (result.waypoints.length ? (' + ' + result.waypoints.length + ' маркера') : ''), 3500);
+        openTrackSheet(result.track);
       } catch(err){
         toast('Грешка при импорт: ' + err.message, 3500);
       }
@@ -2241,7 +2444,8 @@ function startOffroadApp(preload){
     var toStep = step.dist - loc.along;
     navArrow.textContent = step.arrow;
     var mainTxt = step.kind === 'arrive' ? 'След ' + fmtDist(toStep) + ' пристигане' : fmtDist(toStep) + ' · ' + step.text;
-    setNavText(mainTxt, 'Остават ' + fmtDist(remaining) + ' · ' + routeEta(remaining) + (loc.off > 50 ? ' · ⚠️ извън маршрута' : ''));
+    var climb = navRoute.elev ? climbAhead(navRoute.elev, loc.along) : null;
+    setNavText(mainTxt, 'Остават ' + fmtDist(remaining) + ' · ' + routeEta(remaining) + (climb ? ' · ↗' + climb + ' м' : '') + (loc.off > 50 ? ' · ⚠️ извън маршрута' : ''));
 
     // Voice: once at ~300 m and once just before the turn
     var key = step.idx + ':' + step.kind;
@@ -2304,8 +2508,171 @@ function startOffroadApp(preload){
     if(failed.length) toast('Няма път до ' + failed.map(stopName).join(', ') + ' — права линия за този участък.', 4000);
     else if(!opts.silent) announceRoute(route);
     activateNavRoute(route.points, route, { keepView: !opts.fit });
+    addProfiles();
     showNavMode();
     renderPlanner();
+  }
+
+  // ---------- Track details (Wikiloc-style): stats, interactive profile, ride / go to start ----------
+  var trackSheet = document.getElementById('trackSheet'), tsProfile = document.getElementById('tsProfile');
+  var tsCursorEl = document.getElementById('tsCursor');
+  var tsTrack = null, tsCum = null, tsProf = null, tsLayers = [], tsChart = null, tsDot = null;
+
+  function trackCum(points){
+    var cum = [0];
+    for(var i = 1; i < points.length; i++) cum.push(cum[i - 1] + haversine(points[i - 1], points[i]));
+    return cum;
+  }
+  // Profile from the elevation model, or from the GPS altitudes saved with the track
+  function trackProfile(track, cum){
+    if(dem) return profileOf(track.points, cum);
+    var meta = track.meta || [];
+    if(meta.length !== track.points.length || !meta.some(function(m){ return m && m.alt != null; })) return null;
+    var samples = [], j = 0, total = cum[cum.length - 1];
+    for(var d = 0; d <= total; d += 25){
+      while(j < cum.length - 2 && cum[j + 1] < d) j++;
+      var a = meta[j] && meta[j].alt, b = meta[j + 1] && meta[j + 1].alt;
+      var e = (a != null && b != null) ? a + (b - a) * ((d - cum[j]) / ((cum[j + 1] - cum[j]) || 1)) : (a != null ? a : b);
+      samples.push({ d: d, e: e != null ? e : (samples.length ? samples[samples.length - 1].e : 0) });
+    }
+    var up = 0, down = 0, min = Infinity, max = -Infinity, maxGrade = 0, ref = samples[0].e, upTo = [];
+    samples.forEach(function(sm, i){
+      min = Math.min(min, sm.e); max = Math.max(max, sm.e);
+      var diff = sm.e - ref;
+      if(diff > 3){ up += diff; ref = sm.e; } else if(diff < -3){ down -= diff; ref = sm.e; }
+      upTo.push(up);
+      if(i >= 4){ var g = Math.abs(sm.e - samples[i - 4].e) / ((sm.d - samples[i - 4].d) || 1) * 100; if(g > maxGrade) maxGrade = g; }
+    });
+    return { samples: samples, up: Math.round(up), down: Math.round(down), min: Math.round(min), max: Math.round(max), maxGrade: Math.round(maxGrade), upTo: upTo };
+  }
+  // ATV difficulty from climb per km and the steepest 100 m
+  function difficultyOf(prof, distM){
+    if(!prof) return null;
+    var perKm = prof.up / Math.max(0.5, distM / 1000);
+    if(prof.maxGrade < 10 && perKm < 25) return { t: 'Лесно', c: '#3ddc3d' };
+    if(prof.maxGrade < 18 && perKm < 50) return { t: 'Средно', c: '#f6c25a' };
+    if(prof.maxGrade < 28) return { t: 'Трудно', c: '#f0803c' };
+    return { t: 'Много трудно', c: '#e53935' };
+  }
+  function fmtDuration(ms){
+    if(!ms) return '—';
+    var m = Math.round(ms / 60000), h = Math.floor(m / 60);
+    return h ? h + 'ч ' + (m % 60) + 'м' : m + ' мин';
+  }
+  function pointAt(points, cum, d){
+    var j = 0;
+    while(j < cum.length - 2 && cum[j + 1] < d) j++;
+    var t = (d - cum[j]) / ((cum[j + 1] - cum[j]) || 1);
+    return [points[j][0] + (points[j + 1][0] - points[j][0]) * t, points[j][1] + (points[j + 1][1] - points[j][1]) * t];
+  }
+
+  function openTrackSheet(track){
+    closeTrackSheet();
+    if(!track || !track.points || track.points.length < 2) return;
+    tsTrack = track; tsCum = trackCum(track.points);
+    layerPanel.style.display = 'none';
+    closePlanner();
+    var dist = tsCum[tsCum.length - 1];
+    // highlight on the map: thick line with a white casing, start / finish pins
+    tsLayers.push(L.polyline(track.points, { color: '#ffffff', weight: 9, opacity: 0.9, interactive: false }).addTo(map));
+    tsLayers.push(L.polyline(track.points, { color: '#e8336d', weight: 5, opacity: 1, interactive: false }).addTo(map));
+    var first = track.points[0], last = track.points[track.points.length - 1];
+    tsLayers.push(L.marker(first, { icon: L.divIcon({ className: '', html: '<div class="tsPin">🟢</div>', iconSize: [22, 22], iconAnchor: [11, 11] }) }).addTo(map));
+    tsLayers.push(L.marker(last, { icon: L.divIcon({ className: '', html: '<div class="tsPin">🏁</div>', iconSize: [22, 22], iconAnchor: [4, 20] }) }).addTo(map));
+    document.getElementById('tsName').textContent = track.name;
+    trackSheet.style.display = 'block';
+    fillTrackSheet();
+    // keep the whole track visible above the sheet
+    var below = document.getElementById('bottombar').offsetHeight || 300;
+    map.fitBounds(L.latLngBounds(track.points), { paddingTopLeft: [40, 90], paddingBottomRight: [70, below + 20] });
+    if(!dem) ensureDem().then(function(d){ if(d && tsTrack === track) fillTrackSheet(); });
+  }
+
+  function fillTrackSheet(){
+    var track = tsTrack, dist = tsCum[tsCum.length - 1];
+    tsProf = trackProfile(track, tsCum);
+    var diff = difficultyOf(tsProf, dist), dEl = document.getElementById('tsDiff');
+    dEl.textContent = diff ? diff.t : '';
+    dEl.style.display = diff ? 'inline' : 'none';
+    if(diff) dEl.style.background = diff.c;
+    var stats = [
+      ['Разстояние', fmtDist(dist)],
+      ['Изкачване', tsProf ? '↗ ' + tsProf.up + ' м' : (track.elevGain != null ? '↗ ' + track.elevGain + ' м' : '—')],
+      ['Спускане', tsProf ? '↘ ' + tsProf.down + ' м' : (track.elevLoss != null ? '↘ ' + track.elevLoss + ' м' : '—')],
+      ['Макс. височина', tsProf ? tsProf.max + ' м' : '—'],
+      ['Мин. височина', tsProf ? tsProf.min + ' м' : '—'],
+      [track.duration ? 'Време' : 'Най-стръмно', track.duration ? fmtDuration(track.duration) : (tsProf ? tsProf.maxGrade + '%' : '—')]
+    ];
+    var box = document.getElementById('tsStats');
+    box.textContent = '';
+    stats.forEach(function(st){
+      var d = document.createElement('div'); d.className = 'tsStat';
+      var b = document.createElement('b'); b.textContent = st[1];
+      var sp = document.createElement('span'); sp.textContent = st[0];
+      d.appendChild(b); d.appendChild(sp); box.appendChild(d);
+    });
+    tsProfile.style.display = tsProf ? 'block' : 'none';
+    tsCursorEl.textContent = tsProf ? 'Плъзни пръст по профила, за да видиш мястото на картата' : 'Няма данни за височината на това трасе';
+    if(tsProf) tsChart = drawProfileChart(tsProfile, tsProf, 90, {});
+  }
+
+  function moveTrackCursor(clientX){
+    if(!tsProf || !tsChart) return;
+    var r = tsProfile.getBoundingClientRect();
+    var d = Math.max(0, Math.min(tsChart.total, (clientX - r.left) / r.width * tsChart.total));
+    tsChart = drawProfileChart(tsProfile, tsProf, 90, { cursor: d, cursorColor: '#e8336d' });
+    var p = pointAt(tsTrack.points, tsCum, d);
+    if(!tsDot) tsDot = L.circleMarker(p, { radius: 8, color: '#fff', weight: 3, fillColor: '#e8336d', fillOpacity: 1, interactive: false }).addTo(map);
+    else tsDot.setLatLng(p);
+    if(!map.getBounds().pad(-0.1).contains(p)) map.panTo(p);
+    var e = tsProf.samples[Math.min(tsProf.samples.length - 1, Math.round(d / 25))].e;
+    var a = tsProf.samples[Math.max(0, Math.round(d / 25) - 4)], b = tsProf.samples[Math.min(tsProf.samples.length - 1, Math.round(d / 25) + 4)];
+    var grade = Math.round((b.e - a.e) / ((b.d - a.d) || 1) * 100);
+    tsCursorEl.textContent = fmtDist(d) + ' от началото · ' + Math.round(e) + ' м · наклон ' + (grade > 0 ? '+' : '') + grade + '%';
+  }
+  tsProfile.addEventListener('pointerdown', function(e){ tsProfile.setPointerCapture(e.pointerId); moveTrackCursor(e.clientX); });
+  tsProfile.addEventListener('pointermove', function(e){ if(e.buttons || e.pointerType === 'touch') moveTrackCursor(e.clientX); });
+
+  function closeTrackSheet(){
+    tsLayers.forEach(function(l){ map.removeLayer(l); });
+    tsLayers = [];
+    if(tsDot){ map.removeLayer(tsDot); tsDot = null; }
+    tsTrack = null; tsProf = null; tsChart = null;
+    trackSheet.style.display = 'none';
+  }
+  document.getElementById('tsClose').addEventListener('click', closeTrackSheet);
+  document.getElementById('tsRide').addEventListener('click', function(){
+    var t = tsTrack; closeTrackSheet();
+    setPlannedRoute(t);
+    if(!routeFollowing) startRouteFollowing();
+    toast('Карай по трасето — ще те предупредя, ако се отклониш.', 3500);
+  });
+  document.getElementById('tsToStart').addEventListener('click', function(){
+    var t = tsTrack;
+    if(!lastLatLng){ toast('Изчакай GPS сигнал.', 2500); return; }
+    closeTrackSheet();
+    ensureRouter().then(function(r){
+      if(!r){ toast('Нужни са данните за навигация (панел „Офлайн“).', 3000); return; }
+      unlockSpeech();
+      clearNav();
+      navStops = [{ lat: t.points[0][0], lng: t.points[0][1], mode: navMode }];
+      planAndShow({ fit: true });
+      openPlanner();
+      setPlannedRoute(t, { silent: true });     // ready to follow once you're there
+    });
+  });
+  document.getElementById('tsGpx').addEventListener('click', function(){
+    if(tsTrack) downloadGpx(buildGpx([tsTrack], []), tsTrack.name.replace(/[^\w-]+/g, '_') + '.gpx');
+  });
+
+  // Adds elevation profiles to the route and its legs (now, or once the elevation model loads)
+  function addProfiles(){
+    if(!navRoute) return;
+    if(!dem){ ensureDem(); return; }
+    navRoute.elev = profileOf(navRoute.points, navRoute.cum);
+    navLegs.forEach(function(leg){ if(!leg.elev) leg.elev = profileOf(leg.points, leg.cum); });
+    renderPlanner();
+    updateNavStats();
   }
 
   function drawStopMarkers(){
@@ -2332,7 +2699,72 @@ function startOffroadApp(preload){
     var t = fmtDist(leg.distance);
     if(leg.km.track >= 0.1) t += ' · ' + leg.km.track.toFixed(1).replace('.', ',') + ' черни';
     if(leg.km.paved >= 0.1) t += ' · ' + leg.km.paved.toFixed(1).replace('.', ',') + ' асфалт';
+    if(leg.elev) t += ' · ↗' + leg.elev.up + ' ↘' + leg.elev.down + ' м';
     return t;
+  }
+
+  // Elevation profile chart of the whole route, with stops and the rider's position
+  var rpProfile = document.getElementById('rpProfile'), rpElev = document.getElementById('rpElev');
+  function drawProfile(){
+    var pr = navRoute && navRoute.elev;
+    if(!pr){ rpProfile.style.display = 'none'; rpElev.textContent = ''; return; }
+    rpProfile.style.display = 'block';
+    var riderAlong = null;
+    if(lastLatLng && navActive) riderAlong = OffroadRouter.locate(navRoute, lastLatLng[0], lastLatLng[1], navHintIdx).along;
+    drawProfileChart(rpProfile, pr, 70, { marks: (navRoute.stopDist || []).slice(0, -1), cursor: riderAlong, cursorColor: '#3aa0ff' });
+    rpElev.textContent = '↗ ' + pr.up + ' м  ↘ ' + pr.down + ' м · ' + pr.min + '–' + pr.max + ' м · най-стръмно ' + pr.maxGrade + '%';
+  }
+
+  // Elevation chart: area coloured by grade, white outline, optional dashed marks and a cursor dot
+  function drawProfileChart(canvas, pr, H, opts){
+    opts = opts || {};
+    var dpr = window.devicePixelRatio || 1, W = canvas.clientWidth || 300;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    var S = pr.samples, total = S[S.length - 1].d || 1, lo = pr.min - 10, hi = Math.max(pr.max + 10, lo + 50);
+    function X(d){ return d / total * W; }
+    function Y(e){ return H - 4 - (e - lo) / (hi - lo) * (H - 18); }
+    // fill coloured by grade over ~200 m: green easy → orange → red steep; equal colours drawn as one shape
+    var COLORS = ['rgba(61,220,61,.55)', 'rgba(240,160,75,.65)', 'rgba(229,57,53,.7)'];
+    function gradeClass(i){
+      var a = S[Math.max(0, i - 4)], b = S[Math.min(S.length - 1, i + 4)];
+      var g = Math.abs(b.e - a.e) / ((b.d - a.d) || 1) * 100;
+      return g < 6 ? 0 : g < 12 ? 1 : 2;
+    }
+    var runStart = 0, runCls = gradeClass(0);
+    function fillRun(from, to, cls){
+      ctx.fillStyle = COLORS[cls];
+      ctx.beginPath();
+      ctx.moveTo(X(S[from].d), H);
+      for(var k = from; k <= to; k++) ctx.lineTo(X(S[k].d), Y(S[k].e));
+      ctx.lineTo(X(S[to].d), H);
+      ctx.fill();
+    }
+    for(var i = 1; i < S.length; i++){
+      var c = gradeClass(i);
+      if(c !== runCls || i === S.length - 1){ fillRun(runStart, i, runCls); runStart = i; runCls = c; }
+    }
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.beginPath();
+    S.forEach(function(sm, k){ if(k) ctx.lineTo(X(sm.d), Y(sm.e)); else ctx.moveTo(X(sm.d), Y(sm.e)); });
+    ctx.stroke();
+    // marks (stops)
+    ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.setLineDash([3, 3]);
+    (opts.marks || []).forEach(function(d){ ctx.beginPath(); ctx.moveTo(X(d), 0); ctx.lineTo(X(d), H); ctx.stroke(); });
+    ctx.setLineDash([]);
+    // cursor
+    if(opts.cursor != null){
+      var ce = S[Math.min(S.length - 1, Math.max(0, Math.round(opts.cursor / 25)))].e;
+      ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.beginPath(); ctx.moveTo(X(opts.cursor), 0); ctx.lineTo(X(opts.cursor), H); ctx.stroke();
+      ctx.fillStyle = opts.cursorColor || '#3aa0ff'; ctx.beginPath(); ctx.arc(X(opts.cursor), Y(ce), 4.5, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = '#e6e6e6'; ctx.font = '10px sans-serif';
+    ctx.fillText(pr.max + ' м', 3, 10); ctx.fillText(pr.min + ' м', 3, H - 6);
+    var km = total / 1000;
+    ctx.textAlign = 'right'; ctx.fillText((km < 10 ? km.toFixed(1) : Math.round(km)).toString().replace('.', ',') + ' км', W - 3, H - 6);
+    ctx.textAlign = 'left';
+    return { X: X, total: total, W: W };
   }
   function renderPlanner(){
     if(routePlanner.style.display !== 'block') return;
@@ -2359,6 +2791,7 @@ function startOffroadApp(preload){
       row.appendChild(name); row.appendChild(info); row.appendChild(mode); row.appendChild(del);
       rpList.appendChild(row);
     });
+    drawProfile();
   }
   document.getElementById('rpClose').addEventListener('click', closePlanner);
   document.getElementById('rpGo').addEventListener('click', function(){

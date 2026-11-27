@@ -5,7 +5,7 @@
  *   cache of recently viewed tiles, and only then from the network.
  */
 
-const VERSION = 'v6';
+const VERSION = 'v7';
 const SHELL_CACHE = 'offroad-shell-' + VERSION;
 const TILE_CACHE = 'offroad-tiles-v1';            // filled by downloadArea() in index.html — never auto-deleted
 const RUNTIME_TILE_CACHE = 'offroad-tiles-runtime-v1';
@@ -60,9 +60,9 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // The vector map and routing graph are downloaded into OPFS by the page itself —
+  // The map, routing graph, elevation and relief files are downloaded into OPFS by the page —
   // never copy these large files into the Cache API as well.
-  if (url.pathname.endsWith('.pmtiles') || url.pathname.endsWith('.bin')) return;
+  if (url.pathname.endsWith('.pmtiles') || url.pathname.endsWith('.bin') || url.pathname.endsWith('.gz')) return;
 
   if (TILE_HOSTS.has(url.hostname)) {
     event.respondWith(tileFirst(req));

@@ -8,7 +8,7 @@
 
 schema_name: OffRoad Bulgaria
 schema_description: Офроуд карта на България от OpenStreetMap
-attribution: <a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>
+attribution: '<a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>, релеф: Copernicus DEM &copy; DLR, Airbus, ESA'
 
 args:
   area:
@@ -22,6 +22,9 @@ sources:
   water_polygons:
     type: shapefile
     url: https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip
+  contours:                          # made by map/build-terrain.sh from Copernicus GLO-30
+    type: geopackage
+    local_path: data/sources/contours.gpkg
 
 layers:
 
@@ -80,6 +83,20 @@ layers:
         rock: { natural: [bare_rock, scree], landuse: quarry }
         sand: { natural: [sand, beach] }
         wetland: { natural: wetland }
+
+# ---------- Contour lines: every 50 m, index lines every 250 m ----------
+- id: contours
+  features:
+  - source: contours
+    geometry: line
+    min_zoom:
+      default_value: 13
+      overrides:
+        11: { idx: 'yes' }
+    attributes:
+    - key: ele
+      type: string          # text, so the map can print it on the line
+    - key: idx
 
 # ---------- Protected areas (often closed to motor vehicles) ----------
 - id: protected
