@@ -26,14 +26,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
@@ -63,16 +63,35 @@ jobs:
       - name: Build terrain (elevation grid, contours, hillshade)
         run: bash map/build-terrain.sh data/dem
 
+      # Coastline water polygons hardly ever change: keep a copy between runs,
+      # so a temporary outage of osmdata.openstreetmap.de doesn't break the build
+      - name: Restore cached water polygons
+        uses: actions/cache@v4
+        with:
+          path: data/cache/water-polygons.zip
+          key: water-polygons-${{ github.run_id }}
+          restore-keys: water-polygons-
+
       - name: Download OSM data (Bulgaria + water polygons)
         run: |
-          mkdir -p data/sources
+          mkdir -p data/sources data/cache
           UA="OffRoad-Map map builder (github.com/${{ github.repository }})"
-          curl -fL --retry 5 --retry-delay 20 --retry-all-errors -A "$UA" \
-            -o data/sources/bulgaria.osm.pbf \
-            https://download.geofabrik.de/europe/bulgaria-latest.osm.pbf
-          curl -fL --retry 5 --retry-delay 20 --retry-all-errors -A "$UA" \
-            -o data/sources/water-polygons.zip \
-            https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip
+          get(){ curl -fL --retry 4 --retry-delay 30 --retry-all-errors --connect-timeout 30 -A "$UA" -o "$1" "$2"; }
+
+          # Bulgaria: Geofabrik, or the OpenStreetMap France mirror if Geofabrik is down
+          get data/sources/bulgaria.osm.pbf https://download.geofabrik.de/europe/bulgaria-latest.osm.pbf \
+            || { echo "::warning::Geofabrik unreachable — using the openstreetmap.fr mirror"; \
+                 get data/sources/bulgaria.osm.pbf https://download.openstreetmap.fr/extracts/europe/bulgaria-latest.osm.pbf; }
+
+          # Water polygons: fresh copy if possible, otherwise the cached one
+          if get data/cache/water-polygons.new.zip https://osmdata.openstreetmap.de/download/water-polygons-split-3857.zip; then
+            mv data/cache/water-polygons.new.zip data/cache/water-polygons.zip
+          elif [ -s data/cache/water-polygons.zip ]; then
+            echo "::warning::osmdata.openstreetmap.de unreachable — using the cached water polygons"
+          else
+            echo "::error::Water polygons unavailable and no cached copy yet"; exit 1
+          fi
+          cp data/cache/water-polygons.zip data/sources/water-polygons.zip
           ls -lh data/sources
 
       - name: Build bulgaria.pmtiles
