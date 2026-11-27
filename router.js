@@ -85,7 +85,7 @@
     var magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
     if(magic !== 'ORRG') throw new Error('Not a routing file');
     var version = dv.getUint32(4, true);
-    if(version !== 1) throw new Error('Unsupported routing file version ' + version);
+    if(version !== 1 && version !== 2) throw new Error('Unsupported routing file version ' + version);
     var n = this.nodeCount = dv.getUint32(8, true);
     var m = this.edgeCount = dv.getUint32(12, true);
     var g = dv.getUint32(16, true);
@@ -97,7 +97,18 @@
     this.egeo = new Uint32Array(buffer, off, m + 1); off += 4 * (m + 1);
     this.geom = new Int32Array(buffer, off, 2 * g); off += 8 * g;
     this.ecls = new Uint8Array(buffer, off, m); off += m;
-    this.eflags = new Uint8Array(buffer, off, m);
+    this.eflags = new Uint8Array(buffer, off, m); off += m;
+    // Version 2: street names
+    this.ename = null; this.names = null;
+    if(version >= 2){
+      off += (4 - off % 4) % 4;
+      this.ename = new Uint32Array(buffer, off, m); off += 4 * m;
+      var nameCount = dv.getUint32(off, true), nameBytes = dv.getUint32(off + 4, true); off += 8;
+      var offs = new Uint32Array(buffer, off, nameCount + 1); off += 4 * (nameCount + 1);
+      var bytes = new Uint8Array(buffer, off, nameBytes), dec = new TextDecoder('utf-8'), names = new Array(nameCount);
+      for(var k = 0; k < nameCount; k++) names[k] = dec.decode(bytes.subarray(offs[k], offs[k + 1]));
+      this.names = names;
+    }
     this._buildAdjacency();
     this._buildComponents();
     this._buildGrid();
@@ -190,6 +201,7 @@
     for(var i = 0; i < p.length; i += 2) out.push([p[i] / 1e6, p[i + 1] / 1e6]);
     return out;
   };
+  Router.prototype.edgeName = function(e){ return this.ename ? this.names[this.ename[e]] : ''; };
   Router.prototype.nodeLatLng = function(v){ return [this.nodes[2 * v] / 1e6, this.nodes[2 * v + 1] / 1e6]; };
 
   // Nearest point on the network. onlyComp: restrict to one connected component.
@@ -309,21 +321,21 @@
   // Builds the polyline, distances and turn-by-turn steps for the found path
   Router.prototype._assemble = function(s, t, direct, endNode, prevEdge, prevRev){
     var self = this, points = [], legs = [];   // legs: {cls, from, to} point index ranges
-    function addPts(list, cls){
+    function addPts(list, cls, e){
       var from = Math.max(0, points.length - 1);
       for(var i = 0; i < list.length; i++){
         var q = list[i], last = points[points.length - 1];
         if(last && Math.abs(last[0] - q[0]) < 1e-9 && Math.abs(last[1] - q[1]) < 1e-9) continue;
         points.push(q);
       }
-      if(points.length - 1 > from) legs.push({ cls: cls, from: from, to: points.length - 1 });
+      if(points.length - 1 > from) legs.push({ cls: cls, from: from, to: points.length - 1, name: e != null ? self.edgeName(e) : '' });
     }
     var S = [s.lat, s.lon], T = [t.lat, t.lon];
     if(direct){
       var P = s.pts, fwd = t.toA >= s.toA, mid = [];
       if(fwd){ for(var i = s.seg + 1; i <= t.seg; i++) mid.push(P[i]); }
       else { for(i = s.seg; i > t.seg; i--) mid.push(P[i]); }
-      addPts([S].concat(mid, [T]), this.ecls[s.e]);
+      addPts([S].concat(mid, [T]), this.ecls[s.e], s.e);
     } else {
       // Walk back from the end node to the start edge
       var chain = [], v = endNode;
@@ -337,17 +349,17 @@
       var Ps = s.pts, first = [S];
       if(startRev){ for(i = s.seg; i >= 0; i--) first.push(Ps[i]); }
       else { for(i = s.seg + 1; i < Ps.length; i++) first.push(Ps[i]); }
-      addPts(first, this.ecls[s.e]);
+      addPts(first, this.ecls[s.e], s.e);
       chain.forEach(function(c){
         var pts = self.edgePoints(c.e);
         if(c.rev) pts.reverse();
-        addPts(pts, self.ecls[c.e]);
+        addPts(pts, self.ecls[c.e], c.e);
       });
       var Pt = t.pts, last = [];
       if(endNode === this.ea[t.e]){ for(i = 0; i <= t.seg; i++) last.push(Pt[i]); }
       else { for(i = Pt.length - 1; i > t.seg; i--) last.push(Pt[i]); }
       last.push(T);
-      addPts(last, this.ecls[t.e]);
+      addPts(last, this.ecls[t.e], t.e);
     }
     if(points.length < 2) points.push(T);
 
@@ -380,14 +392,15 @@
       var turn = ((bearing(here[0], here[1], b[0], b[1]) - bearing(a[0], a[1], here[0], here[1]) + 540) % 360) - 180;
       var junction = self._isJunctionAt(here);
       var abs = Math.abs(turn), kind;
+      var newName = legs[i + 1].name && legs[i + 1].name !== legs[i].name;
       if(abs < 30){
-        if(gIn === gOut) continue;            // just a new way segment — nothing to say
+        if(gIn === gOut && !(newName && junction)) continue;   // same kind of road, no new street — nothing to say
         kind = 'continue';
       } else {
         if(!junction) continue;               // the road only bends, no choice to make
         kind = abs < 60 ? 'slight' : abs < 140 ? 'turn' : 'sharp';
       }
-      steps.push(makeStep(kind, turn, gOut, at, route.cum[at]));
+      steps.push(makeStep(kind, turn, gOut, at, route.cum[at], legs[i + 1].name));
     }
     steps.push({ kind: 'arrive', idx: P.length - 1, dist: route.distance, arrow: '🏁', text: 'Пристигане', speech: 'Пристигнахте' });
     // Drop instructions that come right after each other (< 15 m) — keep the later one
@@ -402,15 +415,20 @@
     return v >= 0 && this.degree[v] >= 3;
   };
 
-  function makeStep(kind, turn, group, idx, dist){
+  // For speech: 'ул. „Родопи“' → 'улица Родопи'
+  function spokenName(n){
+    return n.replace(/^ул\. /, 'улица ').replace(/^бул\. /, 'булевард ').replace(/[„“"]/g, '');
+  }
+  function makeStep(kind, turn, group, idx, dist, name){
     var left = turn < 0, label = GROUP_LABEL[group];
     var verb, arrow;
     if(kind === 'continue'){ verb = 'Продължи'; arrow = '↑'; }
     else if(kind === 'slight'){ verb = left ? 'Леко наляво' : 'Леко надясно'; arrow = left ? '↖' : '↗'; }
     else if(kind === 'turn'){ verb = left ? 'Завий наляво' : 'Завий надясно'; arrow = left ? '←' : '→'; }
     else { verb = left ? 'Остро наляво' : 'Остро надясно'; arrow = left ? '↙' : '↘'; }
-    var text = verb + ' по ' + label;
-    return { kind: kind, idx: idx, dist: dist, arrow: arrow, text: text, speech: text };
+    var text = verb + ' по ' + (name || label);
+    var speech = verb + ' по ' + (name ? spokenName(name) : label);
+    return { kind: kind, idx: idx, dist: dist, arrow: arrow, text: text, speech: speech, name: name || '', turn: turn, group: group };
   }
 
   /* Where is the rider on the route? hint: last known point index (keeps the search local).

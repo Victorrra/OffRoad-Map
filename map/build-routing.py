@@ -7,7 +7,7 @@ edge geometry so the route can be drawn exactly. Ways closed to ATVs are left ou
 
 Usage:  python3 map/build-routing.py data/sources/bulgaria.osm.pbf bulgaria-routing.bin
 
-Binary format (little endian), version 1 — read by router.js:
+Binary format (little endian), version 2 — read by router.js:
   header  32 bytes : "ORRG", u32 version, u32 nodes, u32 edges, u32 geomPoints, 12 reserved
   i32[2*nodes]     : node lat, lon in micro-degrees
   u32[edges]       : edge start node
@@ -17,6 +17,9 @@ Binary format (little endian), version 1 — read by router.js:
   i32[2*geomPoints]: inner geometry lat, lon in micro-degrees (start → end)
   u8[edges]        : road class (see CLASS below)
   u8[edges]        : flags (bit0 = one-way start→end, bit1 = ford)
+  (zero padding to a multiple of 4 bytes)
+  u32[edges]       : street name of each edge (index into the name table, 0 = no name)
+  u32 nameCount, u32 nameBytes, u32[nameCount+1] name offsets, utf-8 name bytes
 """
 import math
 import struct
@@ -77,6 +80,15 @@ def classify(tags):
     return None
 
 
+def street_name(tags):
+    """Short display name: 'улица „Родопи“' → 'ул. „Родопи“'; falls back to the road number."""
+    name = tags.get('name') or tags.get('ref') or ''
+    for long, short in (('улица ', 'ул. '), ('Улица ', 'ул. '), ('булевард ', 'бул. '), ('Булевард ', 'бул. ')):
+        if name.startswith(long):
+            name = short + name[len(long):]
+    return name.strip()
+
+
 def oneway(tags):
     v = tags.get('oneway')
     if v in ('yes', '1', 'true'):
@@ -91,7 +103,8 @@ def oneway(tags):
 class WayCollector(osmium.SimpleHandler):
     def __init__(self):
         super().__init__()
-        self.ways = []            # (class, oneway, ford, node ids array, lat array, lon array)
+        self.ways = []            # (class, oneway, ford, name id, node ids array, lat array, lon array)
+        self.names = {'': 0}      # name → id
         self.use = {}             # node id → number of times used (junction detection)
 
     def way(self, w):
@@ -112,7 +125,9 @@ class WayCollector(osmium.SimpleHandler):
         if ow == -1:              # store reversed so one-way is always start → end
             ids.reverse(); lats.reverse(); lons.reverse()
         ford = 1 if tags.get('ford') == 'yes' else 0
-        self.ways.append((cls, 1 if ow else 0, ford, ids, lats, lons))
+        nm = street_name(tags)
+        nid_ = self.names.setdefault(nm, len(self.names))
+        self.ways.append((cls, 1 if ow else 0, ford, nid_, ids, lats, lons))
         use = self.use
         for i, nid in enumerate(ids):
             # endpoints always count twice so they become vertices
@@ -135,7 +150,7 @@ def build(pbf_path, out_path):
     vertex = {}                   # node id → vertex index
     node_lat, node_lon = array('i'), array('i')
     e_a, e_b, e_len, e_geo = array('I'), array('I'), array('f'), array('I')
-    e_cls, e_flags = array('B'), array('B')
+    e_cls, e_flags, e_name = array('B'), array('B'), array('I')
     g_lat, g_lon = array('i'), array('i')
 
     def vid(nid, lat, lon):
@@ -147,7 +162,7 @@ def build(pbf_path, out_path):
         return v
 
     use = h.use
-    for cls, ow, ford, ids, lats, lons in h.ways:
+    for cls, ow, ford, name_id, ids, lats, lons in h.ways:
         start = 0
         length = 0.0
         for i in range(1, len(ids)):
@@ -159,7 +174,7 @@ def build(pbf_path, out_path):
                     e_a.append(a); e_b.append(b); e_len.append(length)
                     e_geo.append(len(g_lat))
                     g_lat.extend(lats[start + 1:i]); g_lon.extend(lons[start + 1:i])
-                    e_cls.append(cls); e_flags.append(ow | (ford << 1))
+                    e_cls.append(cls); e_flags.append(ow | (ford << 1)); e_name.append(name_id)
                 start, length = i, 0.0
     e_geo.append(len(g_lat))
 
@@ -169,15 +184,26 @@ def build(pbf_path, out_path):
     geom = array('i', [0]) * (2 * g)
     geom[0::2] = g_lat; geom[1::2] = g_lon
 
-    for arr in (nodes, e_a, e_b, e_len, e_geo, geom):
+    # name table
+    names = sorted(h.names, key=h.names.get)
+    blobs = [x.encode('utf-8') for x in names]
+    offs = array('I', [0])
+    for bl in blobs:
+        offs.append(offs[-1] + len(bl))
+    for arr in (nodes, e_a, e_b, e_len, e_geo, geom, e_name, offs):
         if sys.byteorder != 'little':
             arr.byteswap()
     with open(out_path, 'wb') as f:
-        f.write(b'ORRG' + struct.pack('<IIII', 1, n, m, g) + b'\0' * 12)
+        f.write(b'ORRG' + struct.pack('<IIII', 2, n, m, g) + b'\0' * 12)
         for arr in (nodes, e_a, e_b, e_len, e_geo, geom, e_cls, e_flags):
             arr.tofile(f)
+        f.write(b'\0' * ((-2 * m) % 4))                 # align to 4 bytes
+        e_name.tofile(f)
+        f.write(struct.pack('<II', len(names), offs[-1]))
+        offs.tofile(f)
+        f.write(b''.join(blobs))
     total_km = sum(e_len) / 1000
-    print(f'vertices: {n:,}  edges: {m:,}  inner points: {g:,}  network: {total_km:,.0f} km')
+    print(f'vertices: {n:,}  edges: {m:,}  inner points: {g:,}  network: {total_km:,.0f} km  names: {len(names):,}')
 
 
 if __name__ == '__main__':

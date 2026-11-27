@@ -28,6 +28,52 @@
     -webkit-tap-highlight-color:transparent; user-select:none;}
   #map{position:absolute;inset:0;background:#111;}
 
+  /* ---------- Drive view (Google-Maps-like): tilted map that follows the road ---------- */
+  body.driveView #map{
+    /* tall + wide so the far end still covers the screen after tilting (visible height ≈ d·cot θ) */
+    inset:auto; left:-40%; right:-40%; bottom:-6%; height:240%;
+    transform:perspective(2400px) rotateX(45deg); transform-origin:50% 100%;
+  }
+  body.driveView #topbar, body.driveView #rightControls, body.driveView #legend,
+  body.driveView #bottombar, body.driveView .leaflet-control-container{ display:none !important; }
+  #driveTouch{ display:none; position:fixed; inset:0; z-index:900; }
+  body.driveView #driveTouch{ display:block; }
+  #driveBanner{
+    display:none; position:fixed; z-index:1100; left:10px; right:10px; top:calc(env(safe-area-inset-top,0px) + 8px);
+    background:#0f6b56; color:#fff; border-radius:18px; padding:14px 16px; box-shadow:0 4px 16px rgba(0,0,0,.35);
+    align-items:center; gap:14px;
+  }
+  body.driveView #driveBanner{ display:flex; }
+  #dbArrow{ width:58px; height:58px; flex:none; }
+  #dbArrow svg{ width:58px; height:58px; display:block; }
+  #dbDist{ font:700 26px/1.1 system-ui, sans-serif; }
+  #dbInstr{ font:500 19px/1.25 system-ui, sans-serif; margin-top:2px; }
+  #driveThen{
+    display:none; position:fixed; z-index:1100; left:10px; top:calc(env(safe-area-inset-top,0px) + 8px);
+    background:#0a5040; color:#fff; border-radius:0 0 12px 12px; padding:6px 12px 6px 14px; font:600 14px system-ui, sans-serif;
+  }
+  #driveCard{
+    display:none; position:fixed; z-index:1100; left:10px; right:10px; bottom:calc(env(safe-area-inset-bottom,0px) + 10px);
+    background:#fff; color:#222; border-radius:20px; padding:14px 16px; box-shadow:0 -2px 16px rgba(0,0,0,.3);
+    align-items:center; gap:10px;
+  }
+  body.driveView #driveCard{ display:flex; }
+  #dcInfo{ flex:1; min-width:0; }
+  #dcTime{ font:700 28px/1.1 system-ui, sans-serif; color:#188038; }
+  #dcSub{ font:500 15px system-ui, sans-serif; color:#5f6368; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #driveCard button{ border:none; border-radius:24px; font:600 16px system-ui, sans-serif; height:48px; min-width:48px; cursor:pointer; }
+  #dcMode, #dcVoice{ background:#eef2f6; color:#222; font-size:20px; }
+  #dcExit{ background:#d93025; color:#fff; padding:0 20px; }
+  #recentreBtn{
+    display:none; position:fixed; z-index:1050; left:12px; bottom:calc(env(safe-area-inset-bottom,0px) + 190px);
+    background:#fff; color:#0f6b56; border:none; border-radius:26px; padding:12px 20px; font:700 17px system-ui, sans-serif;
+    box-shadow:0 2px 10px rgba(0,0,0,.35); cursor:pointer;
+  }
+  body.driveView #recentreBtn{ bottom:calc(env(safe-area-inset-bottom,0px) + 110px); }
+  body.driveView .gpsMk circle{ display:none; }
+  body.driveView .gpsMk{ transform:scale(2.3); overflow:visible; filter:drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
+  body.driveView #toast{ top:calc(env(safe-area-inset-top,0px) + 150px) !important; }
+
   /* Top bar */
   #topbar{
     position:absolute; top:0; left:0; right:0; z-index:1000;
@@ -236,6 +282,16 @@
 <body>
 
 <div id="map"></div>
+<div id="driveTouch"></div>
+<div id="driveBanner"><div id="dbArrow"></div><div><div id="dbDist"></div><div id="dbInstr"></div></div></div>
+<div id="driveThen"></div>
+<button id="recentreBtn">▲ Центрирай</button>
+<div id="driveCard">
+  <div id="dcInfo"><div id="dcTime"></div><div id="dcSub"></div></div>
+  <button id="dcMode" title="Режим на маршрута">🌲</button>
+  <button id="dcVoice" title="Гласови указания">🔊</button>
+  <button id="dcExit">Изход</button>
+</div>
 
 <div id="topbar">
   <div id="searchBox">
@@ -744,9 +800,9 @@ function startOffroadApp(preload){
         fill: '#2e7d32', opacity: 0.07, stroke: '#2e7d32', width: 1 }) },
     { dataLayer: 'water', symbolizer: new P.PolygonSymbolizer({ fill: '#9cc6e4' }) },
     { dataLayer: 'contours', symbolizer: new P.LineSymbolizer({
-        color: '#a0784a',
-        opacity: function(z, f){ return prop(f, 'idx') === 'yes' ? 0.6 : 0.38; },
-        width: function(z, f){ return prop(f, 'idx') === 'yes' ? interp([[11, 0.6], [14, 1.1], [18, 1.6]])(z) : interp([[13, 0.4], [16, 0.7], [18, 1]])(z); } }) },
+        color: '#8a5a2e',
+        opacity: function(z, f){ return prop(f, 'idx') === 'yes' ? 0.75 : 0.5; },
+        width: function(z, f){ return prop(f, 'idx') === 'yes' ? interp([[11, 0.8], [13, 1.3], [16, 1.7], [18, 2]])(z) : interp([[13, 0.6], [16, 0.9], [18, 1.2]])(z); } }) },
     { dataLayer: 'waterway', symbolizer: new P.LineSymbolizer({
         color: '#6fa8d6',
         width: function(z, f){ return prop(f, 'kind') === 'river' ? interp([[9, 0.8], [13, 2], [18, 6]])(z) : interp([[12, 0.4], [15, 1], [18, 2.5]])(z); },
@@ -819,10 +875,11 @@ function startOffroadApp(preload){
   }
 
   // --- Shaded relief (raster PMTiles) multiplied over the vector map ---
-  var reliefPane = map.createPane('reliefPane');
+  var reliefPane = map.createPane('reliefPane', map.getPane('rotatePane') || undefined);
   reliefPane.style.zIndex = 250;
   reliefPane.style.mixBlendMode = 'multiply';
   reliefPane.style.pointerEvents = 'none';
+  reliefPane.style.filter = 'contrast(1.35)';      // a bit more depth on gentle slopes
   var reliefSrc = null, reliefIsLocal = false, reliefLayer = null;
   function setReliefSource(src, isLocal){
     reliefSrc = new pmtiles.PMTiles(src);
@@ -840,7 +897,7 @@ function startOffroadApp(preload){
     var show = available && reliefWanted() && currentBase === 'vector';
     if(show && !reliefLayer){
       reliefLayer = pmtiles.leafletRasterLayer(reliefSrc, {
-        pane: 'reliefPane', minZoom: 6, maxNativeZoom: 12, maxZoom: 19, opacity: 0.75,
+        pane: 'reliefPane', minZoom: 6, maxNativeZoom: 12, maxZoom: 19, opacity: 0.9,
         attribution: 'Релеф: Copernicus DEM &copy; DLR, Airbus, ESA'
       });
     }
@@ -921,7 +978,7 @@ function startOffroadApp(preload){
       var diff = sm.e - ref;                                   // 3 m hysteresis against grid noise
       if(diff > 3){ up += diff; ref = sm.e; } else if(diff < -3){ down -= diff; ref = sm.e; }
       upTo.push(up);                                           // climb done by this sample
-      if(i >= 4){ var g = Math.abs(sm.e - samples[i - 4].e) / (sm.d - samples[i - 4].d) * 100; if(g > maxGrade) maxGrade = g; }
+      if(i >= 8){ var g = Math.abs(sm.e - samples[i - 8].e) / (sm.d - samples[i - 8].d) * 100; if(g > maxGrade) maxGrade = g; }
     });
     return { samples: samples, up: Math.round(up), down: Math.round(down), min: Math.round(min), max: Math.round(max),
              maxGrade: Math.round(maxGrade), upTo: upTo };
@@ -974,7 +1031,7 @@ function startOffroadApp(preload){
     } else {
       reliefDownloadBtn.style.display = 'none';
     }
-    var hasLocal = !!(localMeta.map || localMeta.routing || localMeta.dem);
+    var hasLocal = !!(localMeta.map || localMeta.routing);
     mapDeleteBtn.style.display = hasLocal ? 'block' : 'none';
     var todo = filesToFetch();
     var sizeTodo = todo.reduce(function(s, k){ return s + ((remoteInfo[k] && remoteInfo[k].size) || 0); }, 0);
@@ -994,7 +1051,8 @@ function startOffroadApp(preload){
       mapDownloadBtn.disabled = !navigator.onLine;
     } else {
       var newer = todo.some(function(k){ return !!localMeta[k]; });
-      mapDownloadBtn.textContent = (newer ? '🔄 Обнови офлайн данните' : '⬇️ Свали ' + DATA_FILES[todo[0]].label) + sizeTxt;
+      var missing = todo.filter(function(k){ return !localMeta[k]; }).map(function(k){ return DATA_FILES[k].label; });
+      mapDownloadBtn.textContent = (newer ? '🔄 Обнови офлайн данните' : '⬇️ Свали ' + missing.join(' и ')) + sizeTxt;
       mapDownloadBtn.disabled = !navigator.onLine;
     }
     var parts = [];
@@ -1165,7 +1223,7 @@ function startOffroadApp(preload){
 
   function syncCompassUI(){
     var bearing = currentBearing();
-    if(compassArrowGroup) compassArrowGroup.setAttribute('transform', 'rotate(' + (-bearing) + ' 12 12)');
+    if(compassArrowGroup) compassArrowGroup.setAttribute('transform', 'rotate(' + bearing + ' 12 12)');
     renderHeadingArrow(); // keep the GPS heading arrow correct relative to true north
   }
 
@@ -1192,8 +1250,8 @@ function startOffroadApp(preload){
 
   function ensureGpsMarker(latlng, accuracy){
     if(!gpsMarker){
-      var html = '<svg width="40" height="40" viewBox="0 0 40 40">' +
-        '<g class="gpsHeadingGroup"><path d="M20,4 L27,22 L20,17 L13,22 Z" fill="#3aa0ff"/></g>' +
+      var html = '<svg class="gpsMk" width="40" height="40" viewBox="0 0 40 40">' +
+        '<g class="gpsHeadingGroup"><path d="M20,4 L27,22 L20,17 L13,22 Z" fill="#3aa0ff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></g>' +
         '<circle cx="20" cy="20" r="8" fill="#3aa0ff" stroke="white" stroke-width="3"/>' +
         '</svg>';
       var icon = L.divIcon({className:'', html:html, iconSize:[40,40], iconAnchor:[20,20]});
@@ -1219,13 +1277,13 @@ function startOffroadApp(preload){
   // Draws the GPS marker's arrow at its true compass heading, compensating for
   // however much the user has manually rotated the map itself.
   function renderHeadingArrow(){
-    if(lastHeadingDeg == null || !gpsMarker) return;
-    var el = gpsMarker.getElement();
-    if(!el) return;
-    var g = el.querySelector('.gpsHeadingGroup');
+    if(!gpsMarker) return;
+    var el = gpsMarker.getElement(), g = el && el.querySelector('.gpsHeadingGroup');
     if(!g) return;
+    if(driveView){ g.style.opacity = '1'; g.setAttribute('transform', 'rotate(0 20 20)'); return; }
+    if(lastHeadingDeg == null) return;
     g.style.opacity = '1';
-    g.setAttribute('transform', 'rotate(' + (lastHeadingDeg - currentBearing()) + ' 20 20)');
+    g.setAttribute('transform', 'rotate(' + (lastHeadingDeg + currentBearing()) + ' 20 20)');
   }
 
   function onDeviceOrientation(e){
@@ -1264,7 +1322,7 @@ function startOffroadApp(preload){
     ensureGpsMarker(latlng, pos.coords.accuracy);
     document.getElementById('coordsText').textContent =
       'GPS: ' + fmtCoord(latlng[0]) + ', ' + fmtCoord(latlng[1]) + ' (±' + Math.round(pos.coords.accuracy) + 'м)';
-    if(followMode){ map.setView(latlng, Math.max(map.getZoom(), 15)); }
+    if(followMode && !driveView){ map.setView(latlng, Math.max(map.getZoom(), 15)); }
 
     var speedKmh = (pos.coords.speed != null && !isNaN(pos.coords.speed)) ? Math.round(pos.coords.speed * 3.6) : null;
     speedEl.textContent = speedKmh != null ? speedKmh : '--';
@@ -1286,6 +1344,7 @@ function startOffroadApp(preload){
     if(returnActive){ updateReturnStats(); }
     if(routeFollowing){ updateRouteFollowing(latlng); }
     if(navActive){ updateNavStats(); }
+    if(driveView) driveCamera(pos);
   }
 
   function onGpsError(err){
@@ -2319,6 +2378,7 @@ function startOffroadApp(preload){
   var navRoute = null, navHintIdx = 0, navSpoken = {}, navOffCount = 0, navLastReroute = 0, navRerouting = false;
   // Multi-stop routes: each stop has the mode of the leg that leads to it
   var navStops = [], navLegs = [], navPassed = 0, navStopMarkers = [];
+  var navNextStepDist = null;
   var navVoiceOn = (function(){ try { return localStorage.getItem('offroad_voice') !== 'off'; } catch(e){ return true; } })();
   var navVoiceBtn = document.getElementById('navVoiceBtn');
   navVoiceBtn.textContent = navVoiceOn ? '🔊' : '🔇';
@@ -2436,12 +2496,18 @@ function startOffroadApp(preload){
       if(navRoute.steps[i].dist > loc.along + 5){ step = navRoute.steps[i]; break; }
     }
     if(!step || remaining < 25){
+      navNextStepDist = null;
+      updateManeuverArrow(null);
+      updateDriveUi(null, 0, 0, null);
       navArrow.textContent = '🏁';
       setNavText('Пристигнахте', 'Целта е на ' + fmtDist(haversine(lastLatLng, navDest)));
       if(!navSpoken.arrive){ navSpoken.arrive = true; speak('Пристигнахте'); }
       return;
     }
     var toStep = step.dist - loc.along;
+    navNextStepDist = toStep;
+    updateManeuverArrow(step, toStep);
+    updateDriveUi(step, toStep, remaining, navRoute.elev ? climbAhead(navRoute.elev, loc.along) : null);
     navArrow.textContent = step.arrow;
     var mainTxt = step.kind === 'arrive' ? 'След ' + fmtDist(toStep) + ' пристигане' : fmtDist(toStep) + ' · ' + step.text;
     var climb = navRoute.elev ? climbAhead(navRoute.elev, loc.along) : null;
@@ -2480,6 +2546,176 @@ function startOffroadApp(preload){
     speak('Преизчисляване на маршрута');
   }
 
+  // ---------- Drive view: tilted, heading-up camera with Google-style banner ----------
+  var driveView = false, driveCam = { bearing: 0, zoom: 17, anim: null };
+  var driveBanner = document.getElementById('driveBanner'), recentreBtn = document.getElementById('recentreBtn');
+  var maneuverLayer = null, maneuverPane = map.createPane('maneuverPane', map.getPane('rotatePane') || undefined);
+  maneuverPane.style.zIndex = 640;
+  maneuverPane.style.pointerEvents = 'none';
+
+  function enterDrive(){
+    if(!navRoute){ return; }
+    driveView = true;
+    document.body.classList.add('driveView');
+    recentreBtn.style.display = 'none';
+    closePlanner(); closeTrackSheet();
+    if(gpsAccuracyCircle) gpsAccuracyCircle.setStyle({ opacity: 0, fillOpacity: 0 });
+    map.invalidateSize({ pan: false });
+    driveCamera(null, true);
+    updateNavStats();
+  }
+  function exitDrive(showRecentre){
+    if(!driveView){ recentreBtn.style.display = (showRecentre && navRoute) ? 'block' : 'none'; return; }
+    driveView = false;
+    document.body.classList.remove('driveView');
+    if(driveCam.anim) cancelAnimationFrame(driveCam.anim);
+    if(gpsAccuracyCircle) gpsAccuracyCircle.setStyle({ opacity: 1, fillOpacity: 0.15 });
+    map.invalidateSize({ pan: false });
+    if(typeof map.setBearing === 'function') map.setBearing(0);
+    if(lastLatLng) map.setView(lastLatLng, Math.min(map.getZoom(), 16), { animate: false });
+    recentreBtn.style.display = (showRecentre && navRoute) ? 'block' : 'none';
+  }
+  // Touching the tilted map hands it back to you (flat); "Центрирай" returns to drive view
+  document.getElementById('driveTouch').addEventListener('pointerdown', function(){
+    exitDrive(true);
+  });
+  recentreBtn.addEventListener('click', enterDrive);
+  document.getElementById('dcExit').addEventListener('click', function(){ clearNav(); });
+  document.getElementById('dcVoice').addEventListener('click', function(e){ navVoiceBtn.click(); syncDriveButtons(); });
+  document.getElementById('dcMode').addEventListener('click', function(e){ navModeBtn.click(); syncDriveButtons(); });
+  function syncDriveButtons(){
+    document.getElementById('dcVoice').textContent = navVoiceOn ? '🔊' : '🔇';
+    document.getElementById('dcMode').textContent = navModeBtn.textContent;
+  }
+
+  // Direction of travel: along the route when on it, else GPS course, else the compass
+  function driveHeading(pos){
+    if(navRoute && lastLatLng){
+      var loc = OffroadRouter.locate(navRoute, lastLatLng[0], lastLatLng[1], navHintIdx);
+      if(loc.off < 40){
+        var a = routePointAt(loc.along), b = routePointAt(Math.min(navRoute.distance, loc.along + 35));
+        if(haversine(a, b) > 3) return bearingDeg(a, b);
+      }
+    }
+    if(pos && pos.coords.heading != null && !isNaN(pos.coords.heading) && (pos.coords.speed || 0) > 1) return pos.coords.heading;
+    return lastHeadingDeg != null ? lastHeadingDeg : driveCam.bearing;
+  }
+  function routePointAt(d){
+    var P = navRoute.points, C = navRoute.cum, j = Math.max(0, Math.min(P.length - 2, navHintIdx - 5));
+    while(j > 0 && C[j] > d) j--;
+    while(j < P.length - 2 && C[j + 1] < d) j++;
+    var t = Math.max(0, Math.min(1, (d - C[j]) / ((C[j + 1] - C[j]) || 1)));
+    return [P[j][0] + (P[j + 1][0] - P[j][0]) * t, P[j][1] + (P[j + 1][1] - P[j][1]) * t];
+  }
+  function bearingDeg(a, b){
+    var p1 = a[0] * Math.PI / 180, p2 = b[0] * Math.PI / 180, dl = (b[1] - a[1]) * Math.PI / 180;
+    var y = Math.sin(dl) * Math.cos(p2), x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  }
+  // Closer in for slow riding and before turns, further out at speed
+  function driveZoom(){
+    var sp = lastSpeedKmh || 0, z = sp > 70 ? 15 : sp > 35 ? 16 : 17;
+    if(navRoute && navNextStepDist != null && navNextStepDist < 250) z = 17;
+    return z;
+  }
+  function driveCamera(pos, instant){
+    if(!driveView || !lastLatLng) return;
+    var target = driveHeading(pos), z = driveZoom();
+    // keep the rider low on the screen: shift the map centre ahead along the heading
+    var size = map.getSize(), screenH = window.innerHeight;
+    var riderY = size.y - 0.45 * screenH;                     // rider ~65% down the visible screen
+    var shift = riderY - size.y / 2;                           // px the rider sits below the centre
+    function apply(bearing){                                   // bearing = direction of travel (compass degrees)
+      if(typeof map.setBearing === 'function') map.setBearing(-bearing);
+      renderHeadingArrow();
+      var r = bearing * Math.PI / 180, p = map.project(lastLatLng, z);
+      var c = L.point(p.x + Math.sin(r) * shift, p.y - Math.cos(r) * shift);
+      map.setView(map.unproject(c, z), z, { animate: false });
+    }
+    if(driveCam.anim) cancelAnimationFrame(driveCam.anim);
+    var from = driveCam.bearing, delta = ((target - from + 540) % 360) - 180;
+    if(instant || Math.abs(delta) < 2){ driveCam.bearing = target; apply(target); return; }
+    var t0 = performance.now(), dur = 600;
+    (function step(now){
+      var k = Math.min(1, (now - t0) / dur);
+      driveCam.bearing = (from + delta * (1 - Math.pow(1 - k, 2)) + 360) % 360;
+      apply(driveCam.bearing);
+      if(k < 1) driveCam.anim = requestAnimationFrame(step);
+    })(t0);
+  }
+
+  // Manoeuvre icon (white arrow) for the banner, drawn from the real turn angle
+  function maneuverSvg(step){
+    if(!step) return '';
+    if(step.kind === 'arrive') return '<svg viewBox="0 0 64 64"><text x="32" y="46" font-size="38" text-anchor="middle">🏁</text></svg>';
+    if(step.kind === 'via') return '<svg viewBox="0 0 64 64"><text x="32" y="46" font-size="38" text-anchor="middle">📍</text></svg>';
+    var a = Math.max(-150, Math.min(150, step.turn || 0)) * Math.PI / 180;
+    var ex = 32 + 20 * Math.sin(a), ey = 32 - 20 * Math.cos(a);
+    var tx = ex + 9 * Math.sin(a), ty = ey - 9 * Math.cos(a);
+    var b1x = ex + 9 * Math.cos(a), b1y = ey + 9 * Math.sin(a), b2x = ex - 9 * Math.cos(a), b2y = ey - 9 * Math.sin(a);
+    function f(v){ return v.toFixed(1); }
+    return '<svg viewBox="0 0 64 64"><path d="M32,60 L32,32 L' + f(ex) + ',' + f(ey) + '" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' +
+           '<path d="M' + f(tx) + ',' + f(ty) + ' L' + f(b1x) + ',' + f(b1y) + ' L' + f(b2x) + ',' + f(b2y) + ' Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg>';
+  }
+
+  // White arrow painted on the road at the next turn (like Google Maps)
+  var maneuverFor = null;
+  function updateManeuverArrow(step, toStep){
+    var key = step && navRoute ? navRoute.distance + ':' + step.idx : null;
+    var show = step && (step.kind === 'turn' || step.kind === 'slight' || step.kind === 'sharp' || step.kind === 'continue') && toStep < 1200;
+    if(!show){ if(maneuverLayer){ map.removeLayer(maneuverLayer); maneuverLayer = null; maneuverFor = null; } return; }
+    if(key === maneuverFor) return;
+    if(maneuverLayer) map.removeLayer(maneuverLayer);
+    maneuverFor = key;
+    var pts = [], d0 = Math.max(0, step.dist - 40), d1 = Math.min(navRoute.distance, step.dist + 28);
+    for(var d = d0; d < d1; d += 4) pts.push(routePointAt(d));
+    pts.push(routePointAt(d1));
+    var end = pts[pts.length - 1], prev = pts[Math.max(0, pts.length - 3)];
+    var br = bearingDeg(prev, end) * Math.PI / 180, mLat = 1 / 111320, mLon = 1 / (111320 * Math.cos(end[0] * Math.PI / 180));
+    function off(p, fwd, side){ return [p[0] + (Math.cos(br) * fwd - Math.sin(br) * side) * mLat, p[1] + (Math.sin(br) * fwd + Math.cos(br) * side) * mLon]; }
+    var head = [off(end, 9, 0), off(end, -2, 7), off(end, -2, -7)];
+    maneuverLayer = L.layerGroup([
+      L.polyline(pts, { pane: 'maneuverPane', color: '#1a5bd6', weight: 15, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }),
+      L.polygon(head, { pane: 'maneuverPane', color: '#1a5bd6', weight: 6, fillColor: '#fff', fillOpacity: 1, interactive: false }),
+      L.polyline(pts, { pane: 'maneuverPane', color: '#ffffff', weight: 9, opacity: 1, lineCap: 'round', lineJoin: 'round', interactive: false }),
+      L.polygon(head, { pane: 'maneuverPane', stroke: false, fillColor: '#fff', fillOpacity: 1, interactive: false })
+    ]).addTo(map);
+  }
+
+  function clockAt(secs){
+    var d = new Date(Date.now() + secs * 1000);
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+  // Fills the banner and the bottom card (called on every GPS fix)
+  function updateDriveUi(step, toStep, remaining, climb){
+    if(!driveView) return;
+    var then = document.getElementById('driveThen');
+    if(!step){
+      document.getElementById('dbArrow').innerHTML = maneuverSvg({ kind: 'arrive' });
+      document.getElementById('dbDist').textContent = 'Пристигнахте';
+      document.getElementById('dbInstr').textContent = '';
+      then.style.display = 'none';
+    } else {
+      document.getElementById('dbArrow').innerHTML = maneuverSvg(step);
+      document.getElementById('dbDist').textContent = fmtDist(toStep);
+      document.getElementById('dbInstr').textContent = step.kind === 'arrive' ? 'Пристигане' + (navStops.length ? '' : '') :
+        step.kind === 'via' ? step.text : (step.kind === 'continue' && step.name ? 'Продължи към ' + step.name : step.text);
+      // "Then …" when the following turn comes right after this one
+      var i = navRoute.steps.indexOf(step), nx = navRoute.steps[i + 1];
+      if(nx && nx.dist - step.dist < 150 && nx.kind !== 'arrive'){
+        then.style.display = 'block';
+        then.style.top = (driveBanner.getBoundingClientRect().bottom - 2) + 'px';
+        then.textContent = 'След това ' + nx.arrow;
+      } else then.style.display = 'none';
+    }
+    var secs = navRoute.distance > 0 ? navRoute.duration * remaining / navRoute.distance : 0;
+    var mins = Math.max(1, Math.round(secs / 60));
+    document.getElementById('dcTime').textContent = mins < 60 ? mins + ' мин' : Math.floor(mins / 60) + ' ч ' + (mins % 60) + ' мин';
+    document.getElementById('dcSub').textContent = fmtDist(remaining) + ' · ' + clockAt(secs) + (climb ? ' · ↗' + climb + ' м' : '') +
+      (lastSpeedKmh != null ? ' · ' + lastSpeedKmh + ' км/ч' : '');
+    syncDriveButtons();
+  }
+
   // A straight line for a leg the router can't connect
   function straightLeg(a, b){
     var d = haversine(a, b);
@@ -2507,8 +2743,10 @@ function startOffroadApp(preload){
     drawStopMarkers();
     if(failed.length) toast('Няма път до ' + failed.map(stopName).join(', ') + ' — права линия за този участък.', 4000);
     else if(!opts.silent) announceRoute(route);
-    activateNavRoute(route.points, route, { keepView: !opts.fit });
+    maneuverFor = null;
+    activateNavRoute(route.points, route, { keepView: !opts.fit || driveView });
     addProfiles();
+    if(!driveView && routePlanner.style.display !== 'block') recentreBtn.style.display = 'block';
     showNavMode();
     renderPlanner();
   }
@@ -2541,7 +2779,7 @@ function startOffroadApp(preload){
       var diff = sm.e - ref;
       if(diff > 3){ up += diff; ref = sm.e; } else if(diff < -3){ down -= diff; ref = sm.e; }
       upTo.push(up);
-      if(i >= 4){ var g = Math.abs(sm.e - samples[i - 4].e) / ((sm.d - samples[i - 4].d) || 1) * 100; if(g > maxGrade) maxGrade = g; }
+      if(i >= 8){ var g = Math.abs(sm.e - samples[i - 8].e) / ((sm.d - samples[i - 8].d) || 1) * 100; if(g > maxGrade) maxGrade = g; }
     });
     return { samples: samples, up: Math.round(up), down: Math.round(down), min: Math.round(min), max: Math.round(max), maxGrade: Math.round(maxGrade), upTo: upTo };
   }
@@ -2692,8 +2930,11 @@ function startOffroadApp(preload){
   // ---- Route planner panel ----
   var routePlanner = document.getElementById('routePlanner');
   var rpList = document.getElementById('rpList');
-  function openPlanner(){ routePlanner.style.display = 'block'; renderPlanner(); }
-  function closePlanner(){ routePlanner.style.display = 'none'; }
+  function openPlanner(){ routePlanner.style.display = 'block'; recentreBtn.style.display = 'none'; renderPlanner(); }
+  function closePlanner(){
+    routePlanner.style.display = 'none';
+    if(navRoute && navActive && !driveView) recentreBtn.style.display = 'block';
+  }
   function legSummary(leg){
     if(!leg) return '';
     var t = fmtDist(leg.distance);
@@ -2796,8 +3037,8 @@ function startOffroadApp(preload){
   document.getElementById('rpClose').addEventListener('click', closePlanner);
   document.getElementById('rpGo').addEventListener('click', function(){
     closePlanner();
-    if(lastLatLng) map.setView(lastLatLng, Math.max(map.getZoom(), 15));
-    toast('Приятно каране! Докосни указанието, за да промениш маршрута.', 3000);
+    enterDrive();
+    toast('Приятно каране! Докосни картата, за да я разгледаш.', 3000);
   });
   document.getElementById('rpAdd').addEventListener('click', function(){
     navPicking = true;
@@ -2811,7 +3052,9 @@ function startOffroadApp(preload){
   });
 
   function clearNav(){
-    navRoute = null; navSpoken = {}; navOffCount = 0;
+    navRoute = null; navSpoken = {}; navOffCount = 0; navNextStepDist = null;
+    exitDrive(false);
+    updateManeuverArrow(null);
     navStops = []; navLegs = []; navPassed = 0;
     navStopMarkers.forEach(function(m){ map.removeLayer(m); });
     navStopMarkers = [];
