@@ -1,7 +1,9 @@
-# Builds the offline data of Bulgaria from OpenStreetMap:
-#   bulgaria.pmtiles      — vector map (Planetiler)
-#   bulgaria-routing.bin  — ATV routing graph (map/build-routing.py)
-# Both are stored as assets of the "map-latest" release; the Pages deploy picks them up from there.
+# Builds the offline data of Bulgaria:
+#   bulgaria.pmtiles           — vector map from OpenStreetMap + contour lines (Planetiler)
+#   bulgaria-routing.bin       — ATV routing graph (map/build-routing.py)
+#   bulgaria-dem.bin.gz        — elevation grid (map/build-terrain.sh, Copernicus GLO-30)
+#   bulgaria-hillshade.pmtiles — shaded relief tiles (map/build-terrain.sh)
+# All are stored as assets of the "map-latest" release; the Pages deploy picks them up from there.
 name: Build offroad map
 
 on:
@@ -38,6 +40,29 @@ jobs:
       - name: Download Planetiler
         run: curl -fsSL --retry 3 -o planetiler.jar https://github.com/onthegomap/planetiler/releases/download/v0.10.2/planetiler.jar
 
+      - name: Install GDAL and the pmtiles CLI
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gdal-bin
+          curl -fsSL --retry 3 https://github.com/protomaps/go-pmtiles/releases/download/v1.28.0/go-pmtiles_1.28.0_Linux_x86_64.tar.gz \
+            | sudo tar xz -C /usr/local/bin pmtiles
+          gdalinfo --version && pmtiles version
+
+      - name: Download Copernicus GLO-30 elevation tiles
+        run: |
+          mkdir -p data/dem
+          for lat in 41 42 43 44; do
+            for lon in 22 23 24 25 26 27 28; do
+              n="Copernicus_DSM_COG_10_N${lat}_00_E0${lon}_00_DEM"
+              curl -fsL --retry 3 -o "data/dem/$n.tif" "https://copernicus-dem-30m.s3.amazonaws.com/$n/$n.tif" \
+                || { rm -f "data/dem/$n.tif"; echo "no tile $n (sea or outside coverage)"; }
+            done
+          done
+          ls data/dem | wc -l
+
+      - name: Build terrain (elevation grid, contours, hillshade)
+        run: bash map/build-terrain.sh data/dem
+
       - name: Download OSM data (Bulgaria + water polygons)
         run: |
           mkdir -p data/sources
@@ -65,7 +90,7 @@ jobs:
           python map/build-routing.py data/sources/bulgaria.osm.pbf bulgaria-routing.bin
 
       - name: Sizes
-        run: ls -lh bulgaria.pmtiles bulgaria-routing.bin
+        run: ls -lh bulgaria.pmtiles bulgaria-routing.bin bulgaria-dem.bin.gz bulgaria-hillshade.pmtiles
 
       - name: Publish to the map-latest release
         env:
@@ -77,4 +102,4 @@ jobs:
               --notes "Генерира се автоматично от OpenStreetMap всеки понеделник. © OpenStreetMap contributors, ODbL." \
               --latest=false
           fi
-          gh release upload map-latest bulgaria.pmtiles bulgaria-routing.bin --clobber
+          gh release upload map-latest bulgaria.pmtiles bulgaria-routing.bin bulgaria-dem.bin.gz bulgaria-hillshade.pmtiles --clobber
