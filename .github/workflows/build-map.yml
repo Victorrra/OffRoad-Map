@@ -112,7 +112,7 @@ jobs:
         run: python map/build-places.py data/sources/bulgaria.osm.pbf bulgaria-places.json.gz
 
       - name: Sizes
-        run: ls -lh bulgaria.pmtiles bulgaria-routing.bin bulgaria-dem.bin.gz bulgaria-hillshade.pmtiles
+        run: ls -lh bulgaria.pmtiles bulgaria-routing.bin bulgaria-dem.bin.gz bulgaria-hillshade.pmtiles bulgaria-places.json.gz
 
       - name: Publish to the map-latest release
         env:
@@ -124,4 +124,4 @@ jobs:
               --notes "Генерира се автоматично от OpenStreetMap всеки понеделник. © OpenStreetMap contributors, ODbL." \
               --latest=false
           fi
-          gh release upload map-latest bulgaria.pmtiles bulgaria-routing.bin bulgaria-dem.bin.gz bulgaria-hillshade.pmtiles --clobber
+          gh release upload map-latest bulgaria.pmtiles bulgaria-routing.bin bulgaria-dem.bin.gz bulgaria-hillshade.pmtiles bulgaria-places.json.gz --clobber
