@@ -161,6 +161,44 @@
   .leaflet-control-attribution a{color:#a9c2a9!important;}
   .leaflet-control-zoom{display:none;}
 
+  /* ---------- Search panel ---------- */
+  #searchPanel{
+    display:none; position:fixed; inset:0; z-index:1300; background:#0e110e; color:#eee;
+    padding-top:env(safe-area-inset-top,0px); flex-direction:column;
+  }
+  #searchPanel.open{ display:flex; }
+  .spHead{ display:flex; align-items:center; gap:8px; padding:10px 10px 8px; border-bottom:1px solid #243024; }
+  .spHead button{ background:none; border:none; color:#cfd8cf; font-size:22px; padding:6px 8px; cursor:pointer; }
+  #spInput{
+    flex:1; min-width:0; background:#1a211a; color:#fff; border:1px solid #2f3d2f; border-radius:12px;
+    padding:12px 14px; font:500 17px system-ui, sans-serif; outline:none;
+  }
+  #spInput:focus{ border-color:#3ddc3d; }
+  #spList{ flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding-bottom:env(safe-area-inset-bottom,0px); }
+  .spItem{ display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid #1b241b; cursor:pointer; }
+  .spItem:active{ background:#1a241a; }
+  .spIcon{ font-size:22px; width:30px; text-align:center; flex:none; }
+  .spName{ font:600 16px system-ui, sans-serif; color:#fff; }
+  .spSub{ font:400 13px system-ui, sans-serif; color:#8fa48f; margin-top:2px; }
+  .spSection{ padding:10px 16px 4px; font:700 11px system-ui, sans-serif; color:#6f856f; letter-spacing:.5px; text-transform:uppercase; }
+  .spHint{ padding:18px 16px; color:#8fa48f; font-size:14px; line-height:1.5; }
+  #placeCard{
+    display:none; position:fixed; z-index:1250; left:10px; right:10px; bottom:calc(env(safe-area-inset-bottom,0px) + 10px);
+    background:#151a15; border:1px solid #3ddc3d; border-radius:16px; padding:12px 14px; color:#eee;
+    box-shadow:0 -2px 14px rgba(0,0,0,.45);
+  }
+  #pcName{ font:700 18px system-ui, sans-serif; color:#fff; }
+  #pcSub{ font:400 13px system-ui, sans-serif; color:#8fa48f; margin:2px 0 10px; }
+  .pcBtns{ display:flex; gap:8px; }
+  .pcBtns button{ flex:1; border:1px solid #3a5a3a; background:#223322; color:#fff; border-radius:10px; padding:11px 6px; font:600 14px system-ui, sans-serif; cursor:pointer; }
+  #pcNav{ background:#2e7d32; border-color:#3ddc3d; }
+  #pcClose{ flex:0 0 46px; }
+  .searchPin{ font-size:30px; line-height:1; filter:drop-shadow(0 2px 2px rgba(0,0,0,.6)); }
+  #driveSearchBtn{
+    display:none; position:fixed; z-index:1050; right:12px; top:48%; width:54px; height:54px; border-radius:50%;
+    border:none; background:#fff; box-shadow:0 2px 10px rgba(0,0,0,.35); font-size:24px; cursor:pointer;
+  }
+  body.driveView #driveSearchBtn{ display:block; }
   #toast{
     position:absolute; left:50%; top:70px; transform:translateX(-50%); z-index:1003;
     background:var(--panel); color:var(--text); padding:10px 16px; border-radius:10px;
@@ -319,6 +357,7 @@
   <label class="layerOpt" data-overlay="roads"><input type="checkbox" checked> Пътна мрежа (етикети)</label>
   <label class="layerOpt" data-overlay="trails"><input type="checkbox"> Черни пътища / трасета (OSM)</label>
   <label class="layerOpt" data-overlay="relief"><input type="checkbox" checked> ⛰️ Сенчест релеф (офроуд карта)</label>
+  <label class="layerOpt" data-overlay="satlabels"><input type="checkbox" checked> 🏷️ Имена на селища (сателит)</label>
   <hr class="sep">
   <h4>ОФЛАЙН</h4>
   <button id="mapDownloadBtn" class="layerOpt" style="width:100%; border:1px solid #3a4a3a; cursor:pointer; background:none; font:inherit; text-align:left; margin-bottom:4px;">
@@ -362,7 +401,27 @@
 
 <div id="toast"></div>
 
+<div id="searchPanel">
+  <div class="spHead">
+    <button id="spBack" aria-label="Назад">←</button>
+    <input id="spInput" type="text" inputmode="search" placeholder="Село, град, връх, хижа…" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+    <button id="spClear" aria-label="Изчисти">✕</button>
+  </div>
+  <div id="spList"></div>
+</div>
+<div id="placeCard">
+  <div id="pcName"></div><div id="pcSub"></div>
+  <div class="pcBtns">
+    <button id="pcNav">🧭 Навигирай</button>
+    <button id="pcStop">📍 Добави спирка</button>
+    <button id="pcClose">✕</button>
+  </div>
+</div>
+<button id="driveSearchBtn" aria-label="Търсене">🔍</button>
 <div id="rightControls">
+  <button class="iconBtn" id="searchBtn" title="Търси село, град, връх…">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#e8f0e8" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><line x1="15.5" y1="15.5" x2="21" y2="21"/></svg>
+  </button>
   <button class="iconBtn" id="compassResetBtn" title="Ориентирай на север">
     <svg width="22" height="22" viewBox="0 0 24 24">
       <g class="compassArrowGroup">
@@ -596,9 +655,10 @@ function startOffroadApp(preload){
     var roadsWanted = document.querySelector('[data-overlay="roads"] input').checked;
     if(map.hasLayer(roadsOverlay)) map.removeLayer(roadsOverlay);
     if(roadsWanted && name !== 'vector') roadsOverlay.addTo(map);
-    updateRelief();
-    if(map.hasLayer(trailsLayerGroup)){ map.removeLayer(trailsLayerGroup); trailsLayerGroup.addTo(map); }
     currentBase = name;
+    updateRelief();
+    updateSatLabels();
+    if(map.hasLayer(trailsLayerGroup)){ map.removeLayer(trailsLayerGroup); trailsLayerGroup.addTo(map); }
   }
 
 
@@ -609,7 +669,8 @@ function startOffroadApp(preload){
     map:     { name: 'bulgaria.pmtiles',     metaKey: 'mapMeta',     blobKey: 'mapBlob',     label: 'картата' },
     routing: { name: 'bulgaria-routing.bin', metaKey: 'routingMeta', blobKey: 'routingBlob', label: 'навигацията' },
     dem:     { name: 'bulgaria-dem.bin.gz',  metaKey: 'demMeta',     blobKey: 'demBlob',     label: 'височините' },
-    hillshade: { name: 'bulgaria-hillshade.pmtiles', metaKey: 'hillMeta', blobKey: 'hillBlob', label: 'сенчестия релеф', optional: true }
+    hillshade: { name: 'bulgaria-hillshade.pmtiles', metaKey: 'hillMeta', blobKey: 'hillBlob', label: 'сенчестия релеф', optional: true },
+    places:  { name: 'bulgaria-places.json.gz', metaKey: 'placesMeta', blobKey: 'placesBlob', label: 'търсачката' }
   };
   var REQUIRED_DATA = ['map', 'routing', 'dem'];
   var MAP_FILE = DATA_FILES.map.name;
@@ -723,6 +784,7 @@ function startOffroadApp(preload){
     return Promise.all(kinds.map(checkRemote)).then(function(r){
       kinds.forEach(function(k, i){ remoteInfo[k] = r[i]; });
       updateRelief();
+      updateSatLabels();
     });
   }
   // Which files need downloading: missing locally, or a newer version on the server.
@@ -740,6 +802,7 @@ function startOffroadApp(preload){
   function setMapSource(src, isLocal){
     mapSource = new pmtiles.PMTiles(src);
     mapIsLocal = isLocal;
+    if(satLabelsLayer){ if(map.hasLayer(satLabelsLayer)) map.removeLayer(satLabelsLayer); satLabelsLayer = null; updateSatLabels(); }
     if(vectorLayer){
       var wasOn = map.hasLayer(vectorLayer);
       if(wasOn) map.removeLayer(vectorLayer);
@@ -857,6 +920,42 @@ function startOffroadApp(preload){
     { dataLayer: 'contours', minzoom: 13, filter: function(z, f){ return prop(f, 'idx') === 'yes'; },
       symbolizer: new P.LineLabelSymbolizer(textOpts({ labelProps: ['ele'], font: '400 10px sans-serif', fill: '#8a6236', width: 1.5 })) }
   ];
+
+  // --- Names over the satellite photos: labels only, from the same vector map (works offline) ---
+  var SAT_HALO = { stroke: 'rgba(0,0,0,0.85)', width: 3 };
+  function satText(extra){ var o = { labelProps: ['name'], fill: '#ffffff', stroke: SAT_HALO.stroke, width: SAT_HALO.width }; for(var k in extra) o[k] = extra[k]; return o; }
+  var SAT_LABELS = [
+    { dataLayer: 'places', symbolizer: new P.CenteredTextSymbolizer(satText({
+        font: function(z, f){
+          var k = prop(f, 'kind');
+          return k === 'city' ? '700 18px sans-serif' : k === 'town' ? '700 16px sans-serif' : k === 'village' ? '600 15px sans-serif' : '500 13px sans-serif';
+        } })),
+      sort: function(a, b){ return (b.population || 0) - (a.population || 0); } },
+    { dataLayer: 'poi', filter: function(z, f){ return prop(f, 'kind') === 'peak' || prop(f, 'kind') === 'pass'; },
+      symbolizer: new P.GroupSymbolizer([
+        new P.CircleSymbolizer({ radius: 3.5, fill: '#ffd54f', stroke: '#000', width: 1 }),
+        new P.OffsetTextSymbolizer(satText({ fill: '#ffe9a8', font: '600 13px sans-serif', offsetX: 6, offsetY: 4 }))
+      ]) },
+    { dataLayer: 'poi', minzoom: 13, filter: function(z, f){ var k = prop(f, 'kind'); return k !== 'peak' && k !== 'pass'; },
+      symbolizer: new P.GroupSymbolizer([
+        new P.CircleSymbolizer({ radius: 4.5, fill: function(z, f){ return POI_COLOR[prop(f, 'kind')] || '#555'; }, stroke: '#fff', width: 1.5 }),
+        new P.OffsetTextSymbolizer(satText({ font: '500 12px sans-serif', offsetX: 7, offsetY: 4 }))
+      ]) },
+    { dataLayer: 'roads', minzoom: 15, symbolizer: new P.LineLabelSymbolizer(satText({ font: '500 12px sans-serif' })) },
+    { dataLayer: 'tracks', minzoom: 15, symbolizer: new P.LineLabelSymbolizer(satText({ font: 'italic 500 12px sans-serif', fill: '#c8f7c8' })) }
+  ];
+  var satLabelsLayer = null;
+  function updateSatLabels(){
+    if(!mapSource) return;
+    var cb = document.querySelector('[data-overlay="satlabels"] input');
+    var available = mapIsLocal || (navigator.onLine && remoteInfo.map && !remoteInfo.map.missing);
+    var show = available && cb && cb.checked && currentBase === 'sat';
+    if(show && !satLabelsLayer){
+      satLabelsLayer = P.leafletLayer({ url: mapSource, paintRules: [], labelRules: SAT_LABELS, maxDataZoom: 14, maxZoom: 19, zIndex: 450 });
+    }
+    if(show && !map.hasLayer(satLabelsLayer)) satLabelsLayer.addTo(map);
+    if(!show && satLabelsLayer && map.hasLayer(satLabelsLayer)) map.removeLayer(satLabelsLayer);
+  }
 
   function getVectorLayer(){
     if(!vectorLayer){
@@ -1186,6 +1285,9 @@ function startOffroadApp(preload){
     setTimeout(function(){
       if(cb.checked){ if(currentBase !== 'vector') roadsOverlay.addTo(map); } else { map.removeLayer(roadsOverlay); }
     },0);
+  });
+  document.querySelector('[data-overlay="satlabels"]').addEventListener('click', function(){
+    setTimeout(updateSatLabels, 0);
   });
   document.querySelector('[data-overlay="relief"]').addEventListener('click', function(){
     setTimeout(updateRelief, 0);
@@ -3252,35 +3354,210 @@ function startOffroadApp(preload){
     }, {silent: true, skipLine: true});
   }
 
-  // ---------- Search (Nominatim, free) ----------
-  var searchInput = document.getElementById('searchInput');
-  var searchResults = document.getElementById('searchResults');
-  var searchDebounce;
+  // ---------- Search: offline index of settlements / peaks / huts, plus Nominatim when online ----------
+  var KIND_INFO = {
+    city: ['🏙️', 'град', 0], town: ['🏘️', 'град', 1], village: ['🏡', 'село', 2], hamlet: ['🏡', 'махала', 3],
+    locality: ['📍', 'местност', 6], peak: ['⛰️', 'връх', 4], pass: ['🛣️', 'проход', 5], hut: ['🛖', 'хижа / заслон', 4],
+    spring: ['💧', 'чешма / извор', 6], lake: ['🌊', 'езеро', 5], dam: ['🌊', 'язовир', 5], viewpoint: ['👁️', 'гледка', 6],
+    camp: ['⛺', 'къмпинг', 6], fuel: ['⛽', 'бензиностанция', 7], monastery: ['⛪', 'манастир', 5], waterfall: ['💦', 'водопад', 5],
+    cave: ['🕳️', 'пещера', 6]
+  };
+  var CYR2LAT = { 'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ж':'zh','з':'z','и':'i','й':'y','к':'k','л':'l','м':'m','н':'n',
+    'о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'h','ц':'ts','ч':'ch','ш':'sh','щ':'sht','ъ':'a','ь':'y',
+    'ю':'yu','я':'ya','ѝ':'i','ё':'yo','ы':'i','э':'e' };
+  // Search key: Cyrillic and Latin spellings end up the same ("Железница" = "Zheleznitsa" = "jeleznica")
+  function skel(str){
+    var t = String(str).toLowerCase(), out = '';
+    for(var i = 0; i < t.length; i++){ var c = t.charAt(i); out += CYR2LAT[c] != null ? CYR2LAT[c] : c; }
+    return out.replace(/[^a-z0-9]+/g, ' ')
+      .replace(/sht/g, 'st').replace(/zh/g, 'j').replace(/ts/g, 'c').replace(/ch/g, 'c').replace(/sh/g, 's').replace(/kh/g, 'h')
+      .replace(/w/g, 'v').replace(/x/g, 'ks').replace(/q/g, 'k').replace(/y/g, 'i').replace(/([a-z])\1+/g, '$1')
+      .replace(/\s+/g, ' ').trim();
+  }
+  var QUERY_PREFIX = /^(s|selo|gr|grad|vr|vrah|h|hija|zaslon|ez|ezero|iaz|iazovir|man|manastir) /;
 
-  searchInput.addEventListener('input', function(){
-    clearTimeout(searchDebounce);
-    var q = searchInput.value.trim();
-    if(q.length < 3){ searchResults.style.display='none'; return; }
-    searchDebounce = setTimeout(function(){
-      fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=bg&q=' + encodeURIComponent(q))
-        .then(function(r){ return r.json(); })
-        .then(function(list){
-          searchResults.innerHTML = '';
-          if(!list.length){ searchResults.style.display='none'; return; }
-          list.forEach(function(item){
-            var div = document.createElement('div');
-            div.className = 'searchResult';
-            div.textContent = item.display_name;
-            div.addEventListener('click', function(){
-              map.setView([parseFloat(item.lat), parseFloat(item.lon)], 14);
-              searchResults.style.display='none';
-              searchInput.value = item.display_name.split(',')[0];
+  var placesIndex = null, placesLoading = null, towns = [];
+  function ensurePlaces(){
+    if(placesIndex) return Promise.resolve(placesIndex);
+    if(placesLoading) return placesLoading;
+    placesLoading = (localFiles.places ? Promise.resolve(localFiles.places) : loadStoredFile('places'))
+      .then(function(file){
+        if(file) return file;
+        if(!navigator.onLine) return null;
+        return checkRemote('places').then(function(rem){
+          remoteInfo.places = rem;
+          if(!rem || rem.missing) return null;
+          return downloadFile('places', function(){});      // small file: keep it for offline use
+        });
+      })
+      .then(function(file){ return file ? file.arrayBuffer().then(gunzipIfNeeded) : null; })
+      .then(function(buf){
+        if(!buf) return null;
+        var data = JSON.parse(new TextDecoder('utf-8').decode(buf));
+        placesIndex = data.p.map(function(p){
+          return { name: p[0], kind: data.kinds[p[1]], lat: p[2], lon: p[3], pop: p[4] || 0, sk: skel(p[0]) };
+        });
+        towns = placesIndex.filter(function(p){ return p.kind === 'city' || p.kind === 'town'; });
+        return placesIndex;
+      })
+      .catch(function(err){ console.warn('Search index unavailable:', err); return null; })
+      .then(function(r){ placesLoading = null; return r; });
+    return placesLoading;
+  }
+
+  var DIRS = ['С', 'СИ', 'И', 'ЮИ', 'Ю', 'ЮЗ', 'З', 'СЗ'];
+  function placeSubtitle(p){
+    var info = KIND_INFO[p.kind] || ['📍', '', 9], parts = [info[1]];
+    if(lastLatLng){
+      var d = haversine(lastLatLng, [p.lat, p.lon]);
+      parts.push(fmtDist(d) + ' ' + DIRS[Math.round(bearingDeg(lastLatLng, [p.lat, p.lon]) / 45) % 8]);
+    }
+    if(p.kind !== 'city' && p.kind !== 'town' && towns.length){
+      var best = null, bd = Infinity;
+      for(var i = 0; i < towns.length; i++){
+        var t = towns[i], dd = Math.abs(t.lat - p.lat) + Math.abs(t.lon - p.lon) * 0.74;
+        if(dd < bd && t.name !== p.name){ bd = dd; best = t; }
+      }
+      if(best && bd < 0.45) parts.push('до ' + best.name);
+    }
+    return parts.join(' · ');
+  }
+
+  function searchOffline(q){
+    var k = skel(q).replace(QUERY_PREFIX, '');
+    if(!k || !placesIndex) return [];
+    var hits = [];
+    for(var i = 0; i < placesIndex.length; i++){
+      var p = placesIndex[i], sk = p.sk, score = 0;
+      if(sk.indexOf(k) === 0) score = 3;
+      else if((' ' + sk).indexOf(' ' + k) >= 0) score = 2;
+      else if(k.length >= 3 && sk.indexOf(k) > 0) score = 1;
+      if(score) hits.push({ p: p, score: score });
+    }
+    var here = lastLatLng;
+    hits.sort(function(a, b){
+      if(b.score !== a.score) return b.score - a.score;
+      var ka = (KIND_INFO[a.p.kind] || [0, 0, 9])[2], kb = (KIND_INFO[b.p.kind] || [0, 0, 9])[2];
+      if(ka !== kb) return ka - kb;
+      if(b.p.pop !== a.p.pop) return b.p.pop - a.p.pop;
+      if(here) return haversine(here, [a.p.lat, a.p.lon]) - haversine(here, [b.p.lat, b.p.lon]);
+      return 0;
+    });
+    return hits.slice(0, 30).map(function(h){ return h.p; });
+  }
+
+  var searchPanel = document.getElementById('searchPanel'), spInput = document.getElementById('spInput'), spList = document.getElementById('spList');
+  var onlineTimer = null, onlineSeq = 0;
+  function openSearch(){
+    searchPanel.classList.add('open');
+    closePlaceCard();
+    spInput.value = '';
+    renderResults('');
+    setTimeout(function(){ spInput.focus(); }, 50);
+    ensurePlaces().then(function(){ renderResults(spInput.value); });
+  }
+  function closeSearch(){ searchPanel.classList.remove('open'); spInput.blur(); }
+
+  function resultRow(icon, name, sub, onPick){
+    var row = document.createElement('div'); row.className = 'spItem';
+    var ic = document.createElement('div'); ic.className = 'spIcon'; ic.textContent = icon;
+    var box = document.createElement('div');
+    var n = document.createElement('div'); n.className = 'spName'; n.textContent = name;
+    var su = document.createElement('div'); su.className = 'spSub'; su.textContent = sub;
+    box.appendChild(n); box.appendChild(su); row.appendChild(ic); row.appendChild(box);
+    row.addEventListener('click', onPick);
+    return row;
+  }
+  function section(title){ var d = document.createElement('div'); d.className = 'spSection'; d.textContent = title; return d; }
+  function hint(text){ var d = document.createElement('div'); d.className = 'spHint'; d.textContent = text; return d; }
+
+  function renderResults(q){
+    spList.textContent = '';
+    q = q.trim();
+    if(!q){
+      spList.appendChild(hint(placesIndex
+        ? 'Напиши име на село, град, връх или хижа — работи и без интернет. Може и на латиница, напр. „Zheleznitsa“.'
+        : (navigator.onLine ? 'Напиши име на място.' : 'Търсенето без интернет изисква свалени офлайн данни.')));
+      return;
+    }
+    var local = searchOffline(q);
+    if(local.length){
+      spList.appendChild(section(placesIndex ? 'Резултати' : ''));
+      local.forEach(function(p){
+        spList.appendChild(resultRow((KIND_INFO[p.kind] || ['📍'])[0], p.name, placeSubtitle(p), function(){
+          showPlace({ name: p.name, lat: p.lat, lon: p.lon, sub: placeSubtitle(p) });
+        }));
+      });
+    }
+    // Online results (addresses, anything the offline index doesn't have)
+    clearTimeout(onlineTimer);
+    if(navigator.onLine && q.length >= 3){
+      var seq = ++onlineSeq;
+      onlineTimer = setTimeout(function(){
+        fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=bg&accept-language=bg&q=' + encodeURIComponent(q))
+          .then(function(r){ return r.json(); })
+          .then(function(list){
+            if(seq !== onlineSeq || !list.length) return;
+            spList.appendChild(section('Онлайн'));
+            list.forEach(function(it){
+              var parts = it.display_name.split(','), name = parts[0], sub = parts.slice(1, 3).join(',').trim();
+              spList.appendChild(resultRow('🌐', name, sub, function(){
+                showPlace({ name: name, lat: parseFloat(it.lat), lon: parseFloat(it.lon), sub: sub });
+              }));
             });
-            searchResults.appendChild(div);
-          });
-          searchResults.style.display = 'block';
-        }).catch(function(){ searchResults.style.display='none'; });
-    }, 400);
+          }).catch(function(){});
+      }, 450);
+    }
+    if(!local.length && (!navigator.onLine || q.length < 3)){
+      spList.appendChild(hint(placesIndex ? 'Няма намерено място с това име.' : 'Офлайн търсачката не е свалена — свали офлайн данните от панела „Офлайн“.'));
+    }
+  }
+  spInput.addEventListener('input', function(){ renderResults(spInput.value); });
+  spInput.addEventListener('keydown', function(e){
+    if(e.key === 'Enter'){ var first = spList.querySelector('.spItem'); if(first) first.click(); }
+  });
+  document.getElementById('spBack').addEventListener('click', closeSearch);
+  document.getElementById('spClear').addEventListener('click', function(){ spInput.value = ''; renderResults(''); spInput.focus(); });
+  document.getElementById('searchBtn').addEventListener('click', openSearch);
+  document.getElementById('driveSearchBtn').addEventListener('click', openSearch);
+  // the search field in the top bar opens the same panel
+  var searchInput = document.getElementById('searchInput');
+  searchInput.addEventListener('focus', function(){ searchInput.blur(); openSearch(); });
+  document.getElementById('searchResults').style.display = 'none';
+
+  // ---- Chosen place: pin on the map + "Navigate" / "Add stop" ----
+  var placeCard = document.getElementById('placeCard'), searchMarker = null, chosenPlace = null;
+  function showPlace(pl){
+    closeSearch();
+    chosenPlace = pl;
+    if(searchMarker) map.removeLayer(searchMarker);
+    searchMarker = L.marker([pl.lat, pl.lon], { icon: L.divIcon({ className: '', html: '<div class="searchPin">📍</div>', iconSize: [30, 30], iconAnchor: [15, 28] }) }).addTo(map);
+    if(driveView) exitDrive(true);
+    map.setView([pl.lat, pl.lon], Math.max(13, Math.min(map.getZoom(), 15)));
+    document.getElementById('pcName').textContent = pl.name;
+    document.getElementById('pcSub').textContent = pl.sub || '';
+    document.getElementById('pcStop').style.display = (navActive && navStops.length) ? 'block' : 'none';
+    placeCard.style.display = 'block';
+  }
+  function closePlaceCard(){
+    placeCard.style.display = 'none';
+    if(searchMarker){ map.removeLayer(searchMarker); searchMarker = null; }
+  }
+  document.getElementById('pcClose').addEventListener('click', closePlaceCard);
+  document.getElementById('pcNav').addEventListener('click', function(){
+    var pl = chosenPlace; closePlaceCard();
+    if(!pl) return;
+    if(!lastLatLng){ toast('Изчакай GPS сигнал, преди да навигираш.', 2500); return; }
+    if(navActive) clearNav();
+    handleDestinationPick({ lat: pl.lat, lng: pl.lon });
+  });
+  document.getElementById('pcStop').addEventListener('click', function(){
+    var pl = chosenPlace; closePlaceCard();
+    if(!pl || !navStops.length) return;
+    navStops.splice(navStops.length - 1, 0, { lat: pl.lat, lng: pl.lon, mode: navMode });   // before the final destination
+    planAndShow({ fit: true });
+    openPlanner();
+    toast('Добавена спирка: ' + pl.name, 2500);
   });
 
 }
