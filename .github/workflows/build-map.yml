@@ -108,6 +108,9 @@ jobs:
           pip install osmium==4.3.2
           python map/build-routing.py data/sources/bulgaria.osm.pbf bulgaria-routing.bin
 
+      - name: Build bulgaria-places.json.gz
+        run: python map/build-places.py data/sources/bulgaria.osm.pbf bulgaria-places.json.gz
+
       - name: Sizes
         run: ls -lh bulgaria.pmtiles bulgaria-routing.bin bulgaria-dem.bin.gz bulgaria-hillshade.pmtiles
 
